@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --sanding-navy: #051624;
+  --sanding-navy-deep: #030e17;
+  --sanding-emerald: #047857;
+  --sanding-emerald-bright: #10b981;
+  --sanding-gold: #d97706;
+  --sanding-gold-soft: #fbbf24;
+  --sanding-surface: #eef4f1;
+  --sanding-ink: #071928;
+}
+
+html {
+  background-color: var(--sanding-surface);
+  color: var(--sanding-ink);
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--sanding-surface);
+  color: var(--sanding-ink);
+  overflow-x: clip;
+}
+
+/* Native Cross-Document View Transitions (Modern Web Guidance) */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  @keyframes sanding-vt-out {
+    from {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+  }
+
+  @keyframes sanding-vt-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  ::view-transition-old(root) {
+    animation: 240ms cubic-bezier(0.22, 1, 0.36, 1) both sanding-vt-out;
+  }
+
+  ::view-transition-new(root) {
+    animation: 360ms cubic-bezier(0.22, 1, 0.36, 1) both sanding-vt-in;
+  }
+}
+
+/* Native CSS Scroll Progress Bar (Modern Web Guidance) */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    @keyframes sanding-scroll-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .css-scroll-progress {
+      transform-origin: 0 50%;
+      animation: sanding-scroll-progress auto linear;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+
+/* 21st.dev-style Rotating Conic Border Beam */
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes sanding-beam-spin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
+.border-beam {
+  position: relative;
+  isolation: isolate;
+}
+
+.border-beam::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 230deg,
+    rgba(16, 185, 129, 0.85) 285deg,
+    rgba(251, 191, 36, 0.9) 325deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+  animation: sanding-beam-spin 7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-beam::before {
+    animation: none;
+  }
+}
+
+/* Architectural textures & atmospheric glows */
+.bg-civic-dots {
+  background-image: radial-gradient(rgba(6, 24, 38, 0.09) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bg-civic-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 52px 52px;
+}
+
+.bg-emerald-mesh {
+  background:
+    radial-gradient(ellipse 65% 45% at 12% 8%, rgba(16, 185, 129, 0.14), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 18%, rgba(245, 158, 11, 0.12), transparent 65%),
+    linear-gradient(180deg, #edf4f0 0%, #f5f8f6 52%, #e9f2ed 100%);
+}
+
+.bg-navy-cinema {
+  background:
+    radial-gradient(ellipse 55% 45% at 82% 14%, rgba(16, 185, 129, 0.22), transparent 62%),
+    radial-gradient(ellipse 48% 40% at 14% 85%, rgba(245, 158, 11, 0.14), transparent 62%),
+    linear-gradient(155deg, #04121d 0%, #061d2d 48%, #052623 100%);
+}
+
+/* Web glassmorphism approximation with reduced-transparency fallback */
+.glass-island {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(6, 24, 38, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 20px 44px -24px rgba(6, 24, 38, 0.28);
+}
+
+.glass-dark {
+  background: rgba(5, 22, 36, 0.66);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 20px 50px -24px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-island {
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-dark {
+    background: rgba(5, 22, 36, 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
