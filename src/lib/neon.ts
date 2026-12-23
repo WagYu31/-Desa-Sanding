@@ -296,10 +296,17 @@ export async function loadCmsStateFromNeon(includeSuratLogs: boolean): Promise<S
     createdAt: String(r.created_at),
   }));
 
+  const rawOfficials = (map.get("officials") as ManagedOfficial[]) ?? defaults.officials;
+  const seedOfficialById = new Map(defaults.officials.map((o) => [o.id, o]));
+  const officials: ManagedOfficial[] = rawOfficials.map((o) => {
+    const seed = seedOfficialById.get(o.id);
+    return seed ? { ...seed, ...o } : o;
+  });
+
   return {
     storageMode: "neon",
     news,
-    officials: (map.get("officials") as ManagedOfficial[]) ?? defaults.officials,
+    officials,
     apbdes: (map.get("apbdes") as ManagedApbdes) ?? defaults.apbdes,
     potensi: (map.get("potensi") as ManagedPotensi) ?? defaults.potensi,
     profile: (map.get("profile") as ManagedProfileStats) ?? defaults.profile,

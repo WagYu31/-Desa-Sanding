@@ -3,7 +3,15 @@ export interface OfficialItem {
   role: string;
   name: string;
   phone: string;
-  tier: "pimpinan" | "bpd" | "sekretariat" | "kaur" | "kasi";
+  tier: "pimpinan" | "bpd" | "sekretariat" | "kaur" | "kasi" | "kadus";
+  photo?: string;
+  period?: string;
+  nipd?: string;
+  education?: string;
+  workArea?: string;
+  duties?: string;
+  status?: "Aktif" | "Plt." | "Cuti" | "Nonaktif";
+  showPhonePublic?: boolean;
 }
 
 export interface SuratType {
@@ -160,15 +168,116 @@ export const HARMONIS_PILLARS: HarmonisPillar[] = [
 ];
 
 export const OFFICIALS_SOTK: OfficialItem[] = [
-  { id: "kades", role: "Kepala Desa", name: "H. Rosid", phone: "085196108403", tier: "pimpinan" },
-  { id: "bpd", role: "Ketua BPD", name: "Ahmad Apriyani, S.Pd", phone: "085210655212", tier: "bpd" },
-  { id: "sekdes", role: "Sekretaris Desa", name: "Muhamad Daud", phone: "081210016388", tier: "sekretariat" },
-  { id: "kaur-keuangan", role: "Kaur Keuangan", name: "Zaenal Abidin", phone: "085940643733", tier: "kaur" },
-  { id: "kaur-perencanaan", role: "Kaur Perencanaan", name: "Ahmad Lamsunar", phone: "087876416050", tier: "kaur" },
-  { id: "kaur-tu", role: "Kaur TU & Umum", name: "Hermawati", phone: "083898538666", tier: "kaur" },
-  { id: "kasi-pemerintahan", role: "Kasi Pemerintahan", name: "Hamdani Amin", phone: "083813957915", tier: "kasi" },
-  { id: "kasi-kesra", role: "Kasi Kesejahteraan", name: "Suherman", phone: "081990613565", tier: "kasi" },
-  { id: "kasi-pelayanan", role: "Kasi Pelayanan", name: "Winda Fajarsari", phone: "087772250060", tier: "kasi" },
+  {
+    id: "kades",
+    role: "Kepala Desa",
+    name: "H. Rosid",
+    phone: "085196108403",
+    tier: "pimpinan",
+    period: "2021 - 2029",
+    workArea: "Pemerintah Desa Sanding",
+    duties:
+      "Menyelenggarakan pemerintahan desa, pelaksanaan pembangunan, pembinaan kemasyarakatan, dan pemberdayaan masyarakat Desa Sanding.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "bpd",
+    role: "Ketua BPD",
+    name: "Ahmad Apriyani, S.Pd",
+    phone: "085210655212",
+    tier: "bpd",
+    education: "S1 Pendidikan",
+    workArea: "Badan Permusyawaratan Desa",
+    duties:
+      "Membahas dan menyepakati rancangan peraturan desa, menampung serta menyalurkan aspirasi warga, dan mengawasi kinerja pemerintah desa.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "sekdes",
+    role: "Sekretaris Desa",
+    name: "Muhamad Daud",
+    phone: "081210016388",
+    tier: "sekretariat",
+    workArea: "Sekretariat Desa",
+    duties:
+      "Membantu Kepala Desa di bidang administrasi pemerintahan, koordinasi perangkat desa, dan pengawasan tertib arsip kantor desa.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "kaur-keuangan",
+    role: "Kaur Keuangan",
+    name: "Zaenal Abidin",
+    phone: "085940643733",
+    tier: "kaur",
+    workArea: "Urusan Keuangan & APBDes",
+    duties:
+      "Melaksanakan fungsi kebendaharaan, penatausahaan penerimaan dan pengeluaran APBDes, serta pelaporan realisasi anggaran desa.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "kaur-perencanaan",
+    role: "Kaur Perencanaan",
+    name: "Ahmad Lamsunar",
+    phone: "087876416050",
+    tier: "kaur",
+    workArea: "Urusan Perencanaan Pembangunan",
+    duties:
+      "Menyusun rencana anggaran, RKPDes, RPJMDes, inventarisasi data pembangunan, serta monitoring evaluasi kegiatan fisik desa.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "kaur-tu",
+    role: "Kaur TU & Umum",
+    name: "Hermawati",
+    phone: "083898538666",
+    tier: "kaur",
+    workArea: "Tata Usaha, Aset & Umum",
+    duties:
+      "Mengelola ketatausahaan, surat-menyurat, inventaris aset kantor desa, dokumentasi resmi, serta administrasi umum pemerintahan.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "kasi-pemerintahan",
+    role: "Kasi Pemerintahan",
+    name: "Hamdani Amin",
+    phone: "083813957915",
+    tier: "kasi",
+    workArea: "Seksi Pemerintahan & RT/RW",
+    duties:
+      "Menangani administrasi kependudukan, tata praja pemerintahan, koordinasi 14 RT dan 3 RW, serta ketertiban wilayah desa.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "kasi-kesra",
+    role: "Kasi Kesejahteraan",
+    name: "Suherman",
+    phone: "081990613565",
+    tier: "kasi",
+    workArea: "Seksi Kesejahteraan Rakyat",
+    duties:
+      "Melaksanakan program pembangunan sarana desa, pemberdayaan ekonomi masyarakat, kesehatan Posyandu, pendidikan, dan keagamaan.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
+  {
+    id: "kasi-pelayanan",
+    role: "Kasi Pelayanan",
+    name: "Winda Fajarsari",
+    phone: "087772250060",
+    tier: "kasi",
+    workArea: "Seksi Pelayanan Warga",
+    duties:
+      "Melayani pengajuan 9 jenis surat keterangan warga, penyuluhan sosial, serta fasilitasi layanan administrasi kependudukan.",
+    status: "Aktif",
+    showPhonePublic: true,
+  },
 ];
 
 export const POTENSI_DATA = {

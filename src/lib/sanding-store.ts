@@ -98,11 +98,19 @@ function readLocalCmsState(): SandingCmsState {
       mergedNews = [...newSeeds, ...existingNews];
     }
 
+    const seedOfficialById = new Map(fallback.officials.map((o) => [o.id, o]));
+    const mergedOfficials = Array.isArray(parsed.officials)
+      ? parsed.officials.map((o) => {
+          const seed = seedOfficialById.get(o.id);
+          return seed ? { ...seed, ...o } : o;
+        })
+      : fallback.officials;
+
     return {
       seedVersion: CURRENT_SEED_VERSION,
       storageMode: "local",
       news: mergedNews,
-      officials: Array.isArray(parsed.officials) ? parsed.officials : fallback.officials,
+      officials: mergedOfficials,
       apbdes: parsed.apbdes ? { ...fallback.apbdes, ...parsed.apbdes } : fallback.apbdes,
       potensi: parsed.potensi ? { ...fallback.potensi, ...parsed.potensi } : fallback.potensi,
       profile: parsed.profile ? { ...fallback.profile, ...parsed.profile } : fallback.profile,
