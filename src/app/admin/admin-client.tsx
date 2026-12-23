@@ -31,6 +31,14 @@ import {
 } from "@/lib/sanding-store";
 import { VILLAGE_PROFILE } from "@/lib/sanding-data";
 import { cn, formatPhoneDisplay, formatRupiah, toWhatsAppUrl } from "@/lib/utils";
+import {
+  DEFAULT_LICENSE_EXPIRES_AT,
+  getLicenseStatus,
+  LICENSE_SUPPORT_WA,
+  LICENSE_SUPPORT_WA_DISPLAY,
+  type LicenseStatus,
+} from "@/lib/license";
+import { LicenseLockScreen } from "@/components/license-gate";
 import { NewsroomPanel } from "./newsroom-panel";
 import { SotkPanel } from "./sotk-panel";
 
@@ -51,6 +59,10 @@ export function AdminPortalClient() {
 
   const [tab, setTab] = useState<AdminTab>("berita");
   const [toast, setToast] = useState("");
+  const [license, setLicense] = useState<LicenseStatus>(() =>
+    getLicenseStatus(Date.now(), DEFAULT_LICENSE_EXPIRES_AT, false)
+  );
+  const [previewLock, setPreviewLock] = useState(false);
 
   // Local drafts for APBDes, Profile, Potensi
   const [apbDraft, setApbDraft] = useState<{
@@ -84,6 +96,14 @@ export function AdminPortalClient() {
       .finally(() => {
         if (active) setAuthLoading(false);
       });
+    fetch("/api/license", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: LicenseStatus | null) => {
+        if (active && data && typeof data.locked === "boolean") {
+          setLicense(data);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -389,6 +409,13 @@ export function AdminPortalClient() {
 
   return (
     <div className="min-h-screen bg-[#f6f8f7] pt-24 pb-20">
+      {previewLock && (
+        <LicenseLockScreen
+          expiresAtFormatted={license.expiresAtFormatted}
+          previewMode
+          onClosePreview={() => setPreviewLock(false)}
+        />
+      )}
       {toast && (
         <div
           role="status"
@@ -402,21 +429,27 @@ export function AdminPortalClient() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="rounded-3xl bg-[#061826] p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold",
-                liveMode
-                  ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/30"
-                  : "bg-amber-400/15 text-amber-200 border border-amber-300/30"
-              )}
-            >
-              <Database size={13} weight="fill" />
-              <span>
-                {liveMode
-                  ? "Terhubung ke Neon Postgres (Live)"
-                  : "Mode Lokal Browser (Tambahkan DATABASE_URL Neon)"}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold",
+                  liveMode
+                    ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/30"
+                    : "bg-amber-400/15 text-amber-200 border border-amber-300/30"
+                )}
+              >
+                <Database size={13} weight="fill" />
+                <span>
+                  {liveMode
+                    ? "Terhubung ke Neon Postgres (Live)"
+                    : "Mode Lokal Browser (Tambahkan DATABASE_URL Neon)"}
+                </span>
               </span>
-            </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-[11px] font-semibold text-slate-200">
+                <LockSimple size={12} weight="fill" className="text-amber-300" />
+                <span>Aktif s/d {license.expiresAtFormatted}</span>
+              </span>
+            </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Dashboard Admin {VILLAGE_PROFILE.name}
             </h1>
@@ -426,6 +459,14 @@ export function AdminPortalClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPreviewLock(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/12 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
+            >
+              <LockSimple size={14} weight="fill" />
+              <span>Pratinjau Gembok</span>
+            </button>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
@@ -459,6 +500,34 @@ export function AdminPortalClient() {
             </button>
           </div>
         </div>
+
+        {/* H-30 Renewal Warning Banner inside Admin */}
+        {license.warningSoon && (
+          <div className="rounded-3xl border border-amber-400/60 bg-amber-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-amber-950">
+                Pengingat Masa Aktif Website (Sisa {license.daysLeft} Hari)
+              </p>
+              <p className="text-xs text-amber-900">
+                Layanan domain ({VILLAGE_PROFILE.domain}) &amp; server tahunan berakhir pada{" "}
+                <strong>{license.expiresAtFormatted}</strong>. Lakukan perpanjangan sebelum tanggal
+                tersebut agar website tidak terkunci otomatis.
+              </p>
+            </div>
+            <a
+              href={toWhatsAppUrl(
+                LICENSE_SUPPORT_WA,
+                `Halo Tim Pengembang, saya dari ${VILLAGE_PROFILE.fullName} ingin memperpanjang layanan tahunan website ${VILLAGE_PROFILE.domain} sebelum berakhir pada ${license.expiresAtFormatted}.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 shrink-0"
+            >
+              <WhatsappLogo size={15} weight="fill" />
+              <span>Perpanjang ({LICENSE_SUPPORT_WA_DISPLAY})</span>
+            </a>
+          </div>
+        )}
 
         {/* 4 Summary KPI Tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

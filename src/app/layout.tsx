@@ -4,6 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { DesaAiWidget } from "@/components/desa-ai-widget";
+import { LicenseGate } from "@/components/license-gate";
 import { ScrollProgressBar } from "@/components/ui/motion-primitives";
 import { VILLAGE_PROFILE } from "@/lib/sanding-data";
 
@@ -71,6 +72,7 @@ export default function RootLayout({
         <main className="flex-grow">{children}</main>
         <Footer />
         <DesaAiWidget />
+        <LicenseGate />
       </body>
     </html>
   );

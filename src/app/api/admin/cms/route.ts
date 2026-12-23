@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getServerLicenseStatus, LICENSE_SUPPORT_WA_DISPLAY } from "@/lib/license";
 import {
   deleteNewsNeon,
   deleteSuratNeon,
@@ -24,6 +25,15 @@ export async function POST(req: Request) {
   const authed = await isAdminAuthenticated();
   if (!authed) {
     return NextResponse.json({ error: "Akses ditolak. Silakan login admin." }, { status: 401 });
+  }
+
+  if (getServerLicenseStatus().locked) {
+    return NextResponse.json(
+      {
+        error: `Masa aktif layanan tahunan telah berakhir. Hubungi ${LICENSE_SUPPORT_WA_DISPLAY} untuk perpanjangan.`,
+      },
+      { status: 402 }
+    );
   }
 
   if (!isNeonConfigured()) {
