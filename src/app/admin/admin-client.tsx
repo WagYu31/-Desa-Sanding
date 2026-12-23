@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -8,6 +8,7 @@ import {
   ArrowSquareOut,
   ChartPieSlice,
   CheckCircle,
+  Database,
   DownloadSimple,
   Eye,
   FileText,
@@ -25,8 +26,9 @@ import {
 import {
   compressImageToDataUrl,
   computeApbdesBalance,
-  resetCmsState,
-  updateCmsState,
+  getDefaultCmsState,
+  mutateAdminCms,
+  refreshCmsFromServer,
   useSandingCms,
   type ManagedNewsArticle,
   type ManagedOfficial,
@@ -35,39 +37,20 @@ import {
 import { VILLAGE_PROFILE, type NewsArticle } from "@/lib/sanding-data";
 import { cn, formatPhoneDisplay, formatRupiah, toWhatsAppUrl } from "@/lib/utils";
 
-const AUTH_SESSION_KEY = "desasanding_admin_session_v1";
-const AUTH_EVENT = "desasanding:auth-updated";
-// shortcut: client-side demo operator gate; replace with Supabase Auth + server session before public production use
-const DEMO_USERS = ["admin", "hermawati", "operator"];
-const DEMO_PASS = "sanding2026";
-
 type AdminTab = "surat" | "berita" | "sotk" | "apbdes" | "profil";
-
-function getAuthSnapshot(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.sessionStorage.getItem(AUTH_SESSION_KEY) === "1";
-}
-
-function subscribeAuth(cb: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener(AUTH_EVENT, cb);
-  return () => window.removeEventListener(AUTH_EVENT, cb);
-}
-
-function setAuthSession(loggedIn: boolean) {
-  if (typeof window === "undefined") return;
-  if (loggedIn) window.sessionStorage.setItem(AUTH_SESSION_KEY, "1");
-  else window.sessionStorage.removeItem(AUTH_SESSION_KEY);
-  window.dispatchEvent(new CustomEvent(AUTH_EVENT));
-}
 
 export function AdminPortalClient() {
   const cms = useSandingCms();
-  const isAuthed = useSyncExternalStore(subscribeAuth, getAuthSnapshot, () => false);
+
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isAuthed, setIsAuthed] = useState(false);
+  const [storageMode, setStorageMode] = useState<"neon" | "local">("local");
+  const [passwordConfigured, setPasswordConfigured] = useState(false);
 
   const [username, setUsername] = useState("hermawati");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>("surat");
   const [toast, setToast] = useState("");
@@ -89,7 +72,7 @@ export function AdminPortalClient() {
   const [offTier, setOffTier] = useState<ManagedOfficial["tier"]>("kasi");
   const [offPhoto, setOffPhoto] = useState<string | undefined>(undefined);
 
-  // APBDes local draft synced on user edits
+  // Local drafts for APBDes, Profile, Potensi
   const [apbDraft, setApbDraft] = useState<{
     year: number;
     pendapatan: number;
@@ -97,10 +80,30 @@ export function AdminPortalClient() {
     penerimaanPembiayaan: number;
     pengeluaranPembiayaan: number;
   } | null>(null);
-
-  // Profile & Potensi local draft
   const [profDraft, setProfDraft] = useState<typeof cms.profile | null>(null);
   const [potDraft, setPotDraft] = useState<typeof cms.potensi | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/auth", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data: { authenticated?: boolean; storageMode?: "neon" | "local"; passwordConfigured?: boolean }) => {
+        if (!active) return;
+        setIsAuthed(Boolean(data.authenticated));
+        setStorageMode(data.storageMode === "neon" ? "neon" : "local");
+        setPasswordConfigured(Boolean(data.passwordConfigured));
+        if (data.authenticated) {
+          refreshCmsFromServer();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentApb = apbDraft ?? cms.apbdes;
   const currentProfile = profDraft ?? cms.profile;
@@ -111,20 +114,39 @@ export function AdminPortalClient() {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? "" : prev));
-    }, 3000);
+    }, 3200);
   }
 
-  function handleLogin(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    const u = username.trim().toLowerCase();
-    if (DEMO_USERS.includes(u) && password === DEMO_PASS) {
-      setLoginError("");
-      setAuthSession(true);
+    setSubmitting(true);
+    setLoginError("");
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; storageMode?: "neon" | "local" };
+      if (!res.ok || !data.ok) {
+        setLoginError(data.error || "Login gagal.");
+        return;
+      }
+      setIsAuthed(true);
+      if (data.storageMode) setStorageMode(data.storageMode);
       setPassword("");
+      await refreshCmsFromServer();
       notify("Berhasil masuk ke Portal Administrator Desa Sanding.");
-    } else {
-      setLoginError("Username atau kata sandi salah. Gunakan akun operator demo di bawah.");
+    } catch {
+      setLoginError("Gagal terhubung ke server autentikasi.");
+    } finally {
+      setSubmitting(false);
     }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/admin/auth", { method: "DELETE" }).catch(() => {});
+    setIsAuthed(false);
   }
 
   function handleExportJson() {
@@ -138,13 +160,17 @@ export function AdminPortalClient() {
     notify("File backup JSON berhasil diunduh.");
   }
 
-  function handleResetDefault() {
+  async function handleResetDefault() {
     if (!window.confirm("Kembalikan seluruh data website ke data awal Desa Sanding?")) return;
-    resetCmsState();
-    setApbDraft(null);
-    setProfDraft(null);
-    setPotDraft(null);
-    notify("Seluruh data berhasil dikembalikan ke bawaan awal.");
+    const res = await mutateAdminCms({ action: "reset_defaults" }, () => getDefaultCmsState());
+    if (res.ok) {
+      setApbDraft(null);
+      setProfDraft(null);
+      setPotDraft(null);
+      notify("Seluruh data berhasil dikembalikan ke bawaan awal.");
+    } else {
+      notify(res.error || "Gagal mereset data.");
+    }
   }
 
   // --- NEWS HANDLERS ---
@@ -180,7 +206,7 @@ export function AdminPortalClient() {
     }
   }
 
-  function handleSaveNews(e: React.FormEvent) {
+  async function handleSaveNews(e: React.FormEvent) {
     e.preventDefault();
     if (!newsTitle.trim() || !newsBody.trim()) {
       notify("Judul dan isi berita wajib diisi.");
@@ -191,6 +217,7 @@ export function AdminPortalClient() {
       .map((p) => p.trim())
       .filter(Boolean);
     const excerpt = newsExcerpt.trim() || paragraphs[0].slice(0, 155);
+    const isNew = !editingSlug;
     const slug =
       editingSlug ||
       `${newsTitle
@@ -203,56 +230,47 @@ export function AdminPortalClient() {
       year: "numeric",
     }).format(new Date());
 
-    const ok = updateCmsState((prev) => {
-      if (editingSlug) {
-        return {
-          ...prev,
-          news: prev.news.map((item) =>
-            item.slug === editingSlug
-              ? {
-                  ...item,
-                  title: newsTitle.trim(),
-                  category: newsCategory,
-                  author: newsAuthor.trim() || "Operator Desa Sanding",
-                  excerpt,
-                  content: paragraphs,
-                  image: newsImage,
-                }
-              : item
-          ),
-        };
-      }
-      const nextArticle: ManagedNewsArticle = {
-        slug,
-        title: newsTitle.trim(),
-        category: newsCategory,
-        date: dateStr,
-        readTime: `${Math.max(1, Math.ceil(newsBody.split(/\s+/).length / 180))} menit baca`,
-        author: newsAuthor.trim() || "Operator Desa Sanding",
-        image: newsImage,
-        excerpt,
-        content: paragraphs,
-        views: 1,
-      };
-      return { ...prev, news: [nextArticle, ...prev.news] };
-    });
+    const existing = cms.news.find((n) => n.slug === editingSlug);
+    const article: ManagedNewsArticle = {
+      slug,
+      title: newsTitle.trim(),
+      category: newsCategory,
+      date: existing?.date || dateStr,
+      readTime: `${Math.max(1, Math.ceil(newsBody.split(/\s+/).length / 180))} menit baca`,
+      author: newsAuthor.trim() || "Operator Desa Sanding",
+      image: newsImage,
+      excerpt,
+      content: paragraphs,
+      views: existing?.views || 1,
+    };
 
-    if (ok) {
+    const res = await mutateAdminCms({ action: "save_news", article, isNew }, (prev) => ({
+      ...prev,
+      news: isNew
+        ? [article, ...prev.news]
+        : prev.news.map((item) => (item.slug === slug ? article : item)),
+    }));
+
+    if (res.ok) {
       resetNewsForm();
-      notify(editingSlug ? "Warta desa diperbarui." : "Warta baru berhasil dipublikasikan.");
+      notify(isNew ? "Warta baru berhasil dipublikasikan." : "Warta desa diperbarui.");
     } else {
-      notify("Penyimpanan penuh. Gunakan ukuran gambar yang lebih kecil.");
+      notify(res.error || "Gagal menyimpan berita.");
     }
   }
 
-  function handleDeleteNews(slug: string) {
+  async function handleDeleteNews(slug: string) {
     if (!window.confirm("Hapus berita ini dari website?")) return;
-    updateCmsState((prev) => ({
+    const res = await mutateAdminCms({ action: "delete_news", slug }, (prev) => ({
       ...prev,
       news: prev.news.filter((n) => n.slug !== slug),
     }));
-    if (editingSlug === slug) resetNewsForm();
-    notify("Berita dihapus.");
+    if (res.ok) {
+      if (editingSlug === slug) resetNewsForm();
+      notify("Berita dihapus.");
+    } else {
+      notify(res.error || "Gagal menghapus berita.");
+    }
   }
 
   // --- SOTK HANDLERS ---
@@ -286,34 +304,27 @@ export function AdminPortalClient() {
     }
   }
 
-  function handleSaveOfficial(e: React.FormEvent) {
+  async function handleSaveOfficial(e: React.FormEvent) {
     e.preventDefault();
     if (!offRole.trim() || !offName.trim()) {
       notify("Jabatan dan nama lengkap wajib diisi.");
       return;
     }
-    const ok = updateCmsState((prev) => {
-      if (editingOfficialId) {
-        return {
-          ...prev,
-          officials: prev.officials.map((o) =>
-            o.id === editingOfficialId
-              ? {
-                  ...o,
-                  role: offRole.trim(),
-                  name: offName.trim(),
-                  phone: offPhone.trim(),
-                  tier: offTier,
-                  photo: offPhoto,
-                }
-              : o
-          ),
-        };
-      }
-      return {
-        ...prev,
-        officials: [
-          ...prev.officials,
+    const nextOfficials: ManagedOfficial[] = editingOfficialId
+      ? cms.officials.map((o) =>
+          o.id === editingOfficialId
+            ? {
+                ...o,
+                role: offRole.trim(),
+                name: offName.trim(),
+                phone: offPhone.trim(),
+                tier: offTier,
+                photo: offPhoto,
+              }
+            : o
+        )
+      : [
+          ...cms.officials,
           {
             id: `off-${Date.now().toString(36)}`,
             role: offRole.trim(),
@@ -322,26 +333,33 @@ export function AdminPortalClient() {
             tier: offTier,
             photo: offPhoto,
           },
-        ],
-      };
-    });
+        ];
 
-    if (ok) {
+    const res = await mutateAdminCms(
+      { action: "save_officials", officials: nextOfficials },
+      (prev) => ({ ...prev, officials: nextOfficials })
+    );
+    if (res.ok) {
       resetOfficialForm();
       notify(editingOfficialId ? "Data aparatur diperbarui." : "Aparatur baru ditambahkan.");
     } else {
-      notify("Gagal menyimpan (memori browser penuh).");
+      notify(res.error || "Gagal menyimpan data aparatur.");
     }
   }
 
-  function handleDeleteOfficial(id: string) {
+  async function handleDeleteOfficial(id: string) {
     if (!window.confirm("Hapus aparatur ini dari daftar SOTK?")) return;
-    updateCmsState((prev) => ({
-      ...prev,
-      officials: prev.officials.filter((o) => o.id !== id),
-    }));
-    if (editingOfficialId === id) resetOfficialForm();
-    notify("Aparatur dihapus.");
+    const nextOfficials = cms.officials.filter((o) => o.id !== id);
+    const res = await mutateAdminCms(
+      { action: "save_officials", officials: nextOfficials },
+      (prev) => ({ ...prev, officials: nextOfficials })
+    );
+    if (res.ok) {
+      if (editingOfficialId === id) resetOfficialForm();
+      notify("Aparatur dihapus.");
+    } else {
+      notify(res.error || "Gagal menghapus aparatur.");
+    }
   }
 
   // --- APBDES HANDLERS ---
@@ -350,73 +368,101 @@ export function AdminPortalClient() {
     if (!file) return;
     try {
       const dataUrl = await compressImageToDataUrl(file, 1400);
-      const ok = updateCmsState((prev) => ({
+      const nextApb = { ...cms.apbdes, balihoImage: dataUrl };
+      const res = await mutateAdminCms({ action: "save_apbdes", apbdes: nextApb }, (prev) => ({
         ...prev,
-        apbdes: { ...prev.apbdes, balihoImage: dataUrl },
+        apbdes: nextApb,
       }));
-      notify(ok ? "Baliho APBDes berhasil ditayangkan di /apbdes." : "Ukuran gambar terlalu besar.");
+      notify(
+        res.ok
+          ? "Baliho APBDes berhasil ditayangkan di /apbdes."
+          : res.error || "Gagal mengunggah baliho."
+      );
     } catch {
       notify("Gagal membaca gambar baliho.");
     }
   }
 
-  function handleSaveApbdes(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = updateCmsState((prev) => ({
+  async function handleRemoveBaliho() {
+    const nextApb = { ...cms.apbdes, balihoImage: undefined };
+    const res = await mutateAdminCms({ action: "save_apbdes", apbdes: nextApb }, (prev) => ({
       ...prev,
-      apbdes: {
-        ...prev.apbdes,
-        year: Number(currentApb.year) || 2026,
-        pendapatan: Math.max(0, Number(currentApb.pendapatan) || 0),
-        belanja: Math.max(0, Number(currentApb.belanja) || 0),
-        penerimaanPembiayaan: Math.max(0, Number(currentApb.penerimaanPembiayaan) || 0),
-        pengeluaranPembiayaan: Math.max(0, Number(currentApb.pengeluaranPembiayaan) || 0),
-      },
+      apbdes: nextApb,
     }));
-    if (ok) {
+    notify(res.ok ? "Gambar baliho dihapus." : res.error || "Gagal menghapus baliho.");
+  }
+
+  async function handleSaveApbdes(e: React.FormEvent) {
+    e.preventDefault();
+    const nextApb = {
+      ...cms.apbdes,
+      year: Number(currentApb.year) || 2026,
+      pendapatan: Math.max(0, Number(currentApb.pendapatan) || 0),
+      belanja: Math.max(0, Number(currentApb.belanja) || 0),
+      penerimaanPembiayaan: Math.max(0, Number(currentApb.penerimaanPembiayaan) || 0),
+      pengeluaranPembiayaan: Math.max(0, Number(currentApb.pengeluaranPembiayaan) || 0),
+    };
+    const res = await mutateAdminCms({ action: "save_apbdes", apbdes: nextApb }, (prev) => ({
+      ...prev,
+      apbdes: nextApb,
+    }));
+    if (res.ok) {
       setApbDraft(null);
-      notify("Angka APBDes 2026 berhasil disimpan dan tampil di halaman publik.");
+      notify("Angka APBDes berhasil disimpan dan tampil di halaman publik.");
+    } else {
+      notify(res.error || "Gagal menyimpan APBDes.");
     }
   }
 
   // --- PROFILE & POTENSI HANDLER ---
-  function handleSaveProfilePotensi(e: React.FormEvent) {
+  async function handleSaveProfilePotensi(e: React.FormEvent) {
     e.preventDefault();
-    const cleanWa = currentPotensi.whatsapp.replace(/\D/g, "");
-    const ok = updateCmsState((prev) => ({
-      ...prev,
-      profile: { ...currentProfile },
-      potensi: {
-        ...currentPotensi,
-        whatsapp: cleanWa || prev.potensi.whatsapp,
-        whatsappDisplay: formatPhoneDisplay(cleanWa || prev.potensi.whatsapp),
-      },
-    }));
-    if (ok) {
+    const cleanWa = currentPotensi.whatsapp.replace(/\D/g, "") || cms.potensi.whatsapp;
+    const nextPotensi = {
+      ...currentPotensi,
+      whatsapp: cleanWa,
+      whatsappDisplay: formatPhoneDisplay(cleanWa),
+    };
+    const nextProfile = { ...currentProfile };
+    const res = await mutateAdminCms(
+      { action: "save_profile_potensi", profile: nextProfile, potensi: nextPotensi },
+      (prev) => ({ ...prev, profile: nextProfile, potensi: nextPotensi })
+    );
+    if (res.ok) {
       setProfDraft(null);
       setPotDraft(null);
       notify("Data Profil dan Potensi Lele berhasil diperbarui.");
+    } else {
+      notify(res.error || "Gagal menyimpan perubahan.");
     }
   }
 
   // --- SURAT LOG HANDLERS ---
-  function handleSuratStatus(id: string, status: SuratRequestLog["status"]) {
-    updateCmsState((prev) => ({
+  async function handleSuratStatus(id: string, status: SuratRequestLog["status"]) {
+    const res = await mutateAdminCms({ action: "update_surat_status", id, status }, (prev) => ({
       ...prev,
       suratLogs: prev.suratLogs.map((row) => (row.id === id ? { ...row, status } : row)),
     }));
-    notify(`Status permohonan diubah ke ${status}.`);
+    notify(res.ok ? `Status permohonan diubah ke ${status}.` : res.error || "Gagal ubah status.");
   }
 
-  function handleDeleteSurat(id: string) {
-    updateCmsState((prev) => ({
+  async function handleDeleteSurat(id: string) {
+    const res = await mutateAdminCms({ action: "delete_surat", id }, (prev) => ({
       ...prev,
       suratLogs: prev.suratLogs.filter((row) => row.id !== id),
     }));
-    notify("Riwayat permohonan dihapus.");
+    notify(res.ok ? "Riwayat permohonan dihapus." : res.error || "Gagal menghapus riwayat.");
   }
 
-  // --- LOGIN GATE ---
+  // --- LOADING / LOGIN GATE ---
+  if (authLoading) {
+    return (
+      <section className="min-h-[100dvh] bg-[#061826] flex items-center justify-center text-slate-300 text-sm">
+        Memeriksa sesi operator...
+      </section>
+    );
+  }
+
   if (!isAuthed) {
     return (
       <section className="min-h-[100dvh] bg-[#061826] bg-civic-grid-dark flex items-center justify-center px-4 pt-24 pb-16">
@@ -446,6 +492,7 @@ export function AdminPortalClient() {
                 <input
                   id="adm-user"
                   type="text"
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3.5 py-2.5 text-sm text-[#071928] focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
@@ -458,6 +505,7 @@ export function AdminPortalClient() {
                 <input
                   id="adm-pass"
                   type="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Masukkan kata sandi operator"
@@ -473,19 +521,27 @@ export function AdminPortalClient() {
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#061826] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 active:scale-[0.98] transition-all"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#061826] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 active:scale-[0.98] transition-all"
               >
                 <LockSimple size={16} weight="bold" />
-                <span>Masuk Dashboard</span>
+                <span>{submitting ? "Memverifikasi..." : "Masuk Dashboard"}</span>
               </button>
             </form>
 
-            <div className="mt-5 rounded-2xl bg-emerald-50 border border-emerald-200/80 p-3.5 text-xs text-emerald-950 space-y-1">
-              <p className="font-semibold">Akses Operator Demo (Mode Lokal):</p>
+            <div className="mt-5 rounded-2xl bg-[#f6f8f7] border border-[#061826]/10 p-3.5 text-xs text-slate-600 space-y-1">
+              <p className="font-semibold text-[#071928] flex items-center gap-1.5">
+                <Database size={14} weight="fill" className={storageMode === "neon" ? "text-emerald-700" : "text-amber-600"} />
+                <span>
+                  {storageMode === "neon"
+                    ? "Database Neon Postgres Terhubung"
+                    : "Mode Lokal (DATABASE_URL belum diatur)"}
+                </span>
+              </p>
               <p>
-                Username: <code className="font-mono font-bold">hermawati</code> atau{" "}
-                <code className="font-mono font-bold">admin</code> · Sandi:{" "}
-                <code className="font-mono font-bold">sanding2026</code>
+                {passwordConfigured
+                  ? "Gunakan kredensial ADMIN_USERNAME & ADMIN_PASSWORD yang dikonfigurasi di server."
+                  : "Atur ADMIN_PASSWORD di .env.local / Vercel Environment Variables untuk produksi."}
               </p>
             </div>
           </div>
@@ -495,10 +551,10 @@ export function AdminPortalClient() {
   }
 
   const totalViews = cms.news.reduce((sum, n) => sum + (n.views || 0), 0);
+  const liveMode = cms.storageMode === "neon" || storageMode === "neon";
 
   return (
     <div className="min-h-screen bg-[#f6f8f7] pt-24 pb-20">
-      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
@@ -510,12 +566,23 @@ export function AdminPortalClient() {
       )}
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Admin Header Bar */}
         <div className="rounded-3xl bg-[#061826] p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-emerald-300">
-              Panel Pengelola Konten · Mode Penyimpanan Lokal (Siap Sambung Supabase)
-            </p>
+          <div className="space-y-1.5">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold",
+                liveMode
+                  ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/30"
+                  : "bg-amber-400/15 text-amber-200 border border-amber-300/30"
+              )}
+            >
+              <Database size={13} weight="fill" />
+              <span>
+                {liveMode
+                  ? "Terhubung ke Neon Postgres (Live)"
+                  : "Mode Lokal Browser (Tambahkan DATABASE_URL Neon)"}
+              </span>
+            </span>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Dashboard Admin {VILLAGE_PROFILE.name}
             </h1>
@@ -550,7 +617,7 @@ export function AdminPortalClient() {
             </button>
             <button
               type="button"
-              onClick={() => setAuthSession(false)}
+              onClick={handleLogout}
               className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 border border-red-400/35 px-4 py-2 text-xs font-semibold text-red-200 hover:bg-red-500/30 transition-colors"
             >
               <SignOut size={15} weight="light" />
@@ -633,7 +700,7 @@ export function AdminPortalClient() {
               <div>
                 <h2 className="text-lg font-bold text-[#071928]">Riwayat Permohonan Surat Warga</h2>
                 <p className="text-xs text-slate-500">
-                  Setiap pengajuan dari halaman /layanan otomatis muncul di daftar ini.
+                  Setiap pengajuan dari halaman /layanan otomatis masuk dan tersimpan aman.
                 </p>
               </div>
               <Link
@@ -1049,7 +1116,7 @@ export function AdminPortalClient() {
           </div>
         )}
 
-        {/* TAB 4: APBDES 2026 & UPLOAD BALIHO */}
+        {/* TAB 4: APBDES & UPLOAD BALIHO */}
         {tab === "apbdes" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <form
@@ -1194,13 +1261,7 @@ export function AdminPortalClient() {
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      updateCmsState((prev) => ({
-                        ...prev,
-                        apbdes: { ...prev.apbdes, balihoImage: undefined },
-                      }));
-                      notify("Gambar baliho dihapus.");
-                    }}
+                    onClick={handleRemoveBaliho}
                     className="text-xs font-semibold text-red-700 hover:underline"
                   >
                     Hapus Gambar Baliho

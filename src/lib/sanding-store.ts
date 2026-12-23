@@ -1,78 +1,32 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   APBDES_2026,
   INITIAL_NEWS,
   OFFICIALS_SOTK,
   POTENSI_DATA,
   VILLAGE_PROFILE,
-  type NewsArticle,
-  type OfficialItem,
 } from "@/lib/sanding-data";
+import type {
+  ManagedApbdes,
+  ManagedNewsArticle,
+  ManagedOfficial,
+  ManagedPotensi,
+  ManagedProfileStats,
+  SandingCmsState,
+  SuratRequestLog,
+} from "@/lib/neon";
 
-export interface ManagedNewsArticle extends NewsArticle {
-  views: number;
-}
-
-export interface ManagedOfficial extends OfficialItem {
-  photo?: string;
-}
-
-export interface ManagedApbdes {
-  year: number;
-  pendapatan: number;
-  belanja: number;
-  penerimaanPembiayaan: number;
-  pengeluaranPembiayaan: number;
-  balihoImage?: string;
-}
-
-export interface ManagedPotensi {
-  mainTitle: string;
-  manager: string;
-  whatsapp: string;
-  whatsappDisplay: string;
-  description: string;
-}
-
-export interface ManagedProfileStats {
-  population: number;
-  households: number;
-  male: number;
-  female: number;
-  areaHa: number;
-  farmlandHa: number;
-  hamlets: number;
-  rt: number;
-  rw: number;
-  motto: string;
-  vision: string;
-}
-
-export interface SuratRequestLog {
-  id: string;
-  suratId: string;
-  suratCode: string;
-  suratName: string;
-  nama: string;
-  nik: string;
-  rtrw: string;
-  phone: string;
-  details: string;
-  status: "Menunggu" | "Diproses" | "Selesai";
-  createdAt: string;
-}
-
-export interface SandingCmsState {
-  seedVersion?: number;
-  news: ManagedNewsArticle[];
-  officials: ManagedOfficial[];
-  apbdes: ManagedApbdes;
-  potensi: ManagedPotensi;
-  profile: ManagedProfileStats;
-  suratLogs: SuratRequestLog[];
-}
+export type {
+  ManagedApbdes,
+  ManagedNewsArticle,
+  ManagedOfficial,
+  ManagedPotensi,
+  ManagedProfileStats,
+  SandingCmsState,
+  SuratRequestLog,
+};
 
 const STORAGE_KEY = "desasanding_cms_v1";
 const STORE_EVENT = "desasanding:cms-updated";
@@ -81,6 +35,7 @@ const CURRENT_SEED_VERSION = 3;
 export function getDefaultCmsState(): SandingCmsState {
   return {
     seedVersion: CURRENT_SEED_VERSION,
+    storageMode: "local",
     news: INITIAL_NEWS.map((item) => ({ ...item, views: 1 })),
     officials: OFFICIALS_SOTK.map((item) => ({ ...item })),
     apbdes: {
@@ -115,7 +70,12 @@ export function getDefaultCmsState(): SandingCmsState {
   };
 }
 
-export function readCmsState(): SandingCmsState {
+const SERVER_SNAPSHOT: SandingCmsState = getDefaultCmsState();
+let memoryState: SandingCmsState | null = null;
+let serverBootstrapped = false;
+let bootstrapInFlight: Promise<void> | null = null;
+
+function readLocalCmsState(): SandingCmsState {
   const fallback = getDefaultCmsState();
   if (typeof window === "undefined") return fallback;
   try {
@@ -131,7 +91,6 @@ export function readCmsState(): SandingCmsState {
         }))
       : fallback.news;
 
-    // One-time merge when new verified seed articles are added so existing local edits stay intact
     let mergedNews = existingNews;
     if ((parsed.seedVersion ?? 1) < CURRENT_SEED_VERSION) {
       const existingSlugs = new Set(existingNews.map((n) => n.slug));
@@ -141,6 +100,7 @@ export function readCmsState(): SandingCmsState {
 
     return {
       seedVersion: CURRENT_SEED_VERSION,
+      storageMode: "local",
       news: mergedNews,
       officials: Array.isArray(parsed.officials) ? parsed.officials : fallback.officials,
       apbdes: parsed.apbdes ? { ...fallback.apbdes, ...parsed.apbdes } : fallback.apbdes,
@@ -153,27 +113,85 @@ export function readCmsState(): SandingCmsState {
   }
 }
 
-export function writeCmsState(next: SandingCmsState): boolean {
+function setMemoryState(next: SandingCmsState) {
+  memoryState = next;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(STORE_EVENT));
+  }
+}
+
+function writeLocalCmsState(next: SandingCmsState): boolean {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    window.dispatchEvent(new CustomEvent(STORE_EVENT));
+    const normalized = { ...next, storageMode: "local" as const, seedVersion: CURRENT_SEED_VERSION };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    setMemoryState(normalized);
     return true;
   } catch {
     return false;
   }
 }
 
-export function updateCmsState(
-  updater: (prev: SandingCmsState) => SandingCmsState
-): boolean {
-  const current = readCmsState();
-  return writeCmsState(updater(current));
+function getClientSnapshot(): SandingCmsState {
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  if (!memoryState) {
+    memoryState = readLocalCmsState();
+  }
+  return memoryState;
 }
 
-export function resetCmsState(): boolean {
-  const fresh = getDefaultCmsState();
-  return writeCmsState(fresh);
+function subscribeCms(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onLocalEvent = () => onStoreChange();
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY && memoryState?.storageMode !== "neon") {
+      memoryState = readLocalCmsState();
+      onStoreChange();
+    }
+  };
+  window.addEventListener(STORE_EVENT, onLocalEvent);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(STORE_EVENT, onLocalEvent);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export async function refreshCmsFromServer(): Promise<SandingCmsState | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const res = await fetch("/api/cms", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = (await res.json()) as SandingCmsState;
+    if (data.storageMode === "neon") {
+      setMemoryState(data);
+      return data;
+    }
+    const localState = readLocalCmsState();
+    setMemoryState(localState);
+    return localState;
+  } catch {
+    return null;
+  }
+}
+
+function ensureBootstrapped() {
+  if (typeof window === "undefined" || serverBootstrapped || bootstrapInFlight) return;
+  bootstrapInFlight = refreshCmsFromServer()
+    .then(() => {
+      serverBootstrapped = true;
+    })
+    .finally(() => {
+      bootstrapInFlight = null;
+    });
+}
+
+export function useSandingCms(): SandingCmsState {
+  const snapshot = useSyncExternalStore(subscribeCms, getClientSnapshot, () => SERVER_SNAPSHOT);
+  useEffect(() => {
+    ensureBootstrapped();
+  }, []);
+  return snapshot;
 }
 
 export function computeApbdesBalance(apbdes: ManagedApbdes) {
@@ -189,16 +207,62 @@ export function incrementNewsViews(slug: string): void {
   const sessionKey = `sanding_viewed_${slug}`;
   if (window.sessionStorage.getItem(sessionKey)) return;
   window.sessionStorage.setItem(sessionKey, "1");
-  updateCmsState((prev) => ({
-    ...prev,
-    news: prev.news.map((item) =>
+
+  const current = getClientSnapshot();
+  if (current.storageMode === "neon") {
+    // Optimistic increment + atomic Neon update
+    setMemoryState({
+      ...current,
+      news: current.news.map((item) =>
+        item.slug === slug ? { ...item, views: (item.views || 0) + 1 } : item
+      ),
+    });
+    fetch("/api/cms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "increment_views", slug }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("fail"))))
+      .then((data: { views?: number | null }) => {
+        if (typeof data.views === "number") {
+          const latest = getClientSnapshot();
+          setMemoryState({
+            ...latest,
+            news: latest.news.map((item) =>
+              item.slug === slug ? { ...item, views: Math.max(item.views, data.views!) } : item
+            ),
+          });
+        }
+      })
+      .catch(() => {
+        window.sessionStorage.removeItem(sessionKey);
+      });
+    return;
+  }
+
+  writeLocalCmsState({
+    ...current,
+    news: current.news.map((item) =>
       item.slug === slug ? { ...item, views: (item.views || 0) + 1 } : item
     ),
-  }));
+  });
 }
 
-export function addSuratRequestLog(entry: Omit<SuratRequestLog, "id" | "status" | "createdAt">): void {
+export function addSuratRequestLog(
+  entry: Omit<SuratRequestLog, "id" | "status" | "createdAt">
+): void {
   if (typeof window === "undefined") return;
+  const current = getClientSnapshot();
+
+  if (current.storageMode === "neon") {
+    fetch("/api/cms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "submit_surat", entry }),
+    }).catch(() => {});
+    return;
+  }
+
   const id = `SRT-${Date.now().toString(36).toUpperCase()}`;
   const createdAt = new Intl.DateTimeFormat("id-ID", {
     day: "2-digit",
@@ -208,22 +272,49 @@ export function addSuratRequestLog(entry: Omit<SuratRequestLog, "id" | "status" 
     minute: "2-digit",
   }).format(new Date());
 
-  updateCmsState((prev) => ({
-    ...prev,
+  writeLocalCmsState({
+    ...current,
     suratLogs: [
-      {
-        ...entry,
-        id,
-        status: "Menunggu",
-        createdAt,
-      },
-      ...prev.suratLogs,
+      { ...entry, id, status: "Menunggu", createdAt },
+      ...current.suratLogs,
     ],
-  }));
+  });
+}
+
+export async function mutateAdminCms(
+  payload: Record<string, unknown>,
+  localUpdater: (prev: SandingCmsState) => SandingCmsState
+): Promise<{ ok: boolean; error?: string }> {
+  const current = getClientSnapshot();
+
+  if (current.storageMode === "neon") {
+    try {
+      const res = await fetch("/api/admin/cms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { ok?: boolean; state?: SandingCmsState; error?: string };
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error || "Gagal menyimpan ke Neon Postgres." };
+      }
+      if (data.state) {
+        setMemoryState(data.state);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Koneksi ke server gagal." };
+    }
+  }
+
+  const ok = writeLocalCmsState(localUpdater(current));
+  return ok
+    ? { ok: true }
+    : { ok: false, error: "Memori penyimpanan lokal penuh. Kecilkan ukuran gambar." };
 }
 
 /**
- * Client-side image resize & JPEG compression so localStorage stays lightweight.
+ * Client-side image resize & JPEG compression so payloads stay crisp and fast.
  */
 export function compressImageToDataUrl(file: File, maxWidth = 1100): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -251,39 +342,4 @@ export function compressImageToDataUrl(file: File, maxWidth = 1100): Promise<str
     };
     reader.readAsDataURL(file);
   });
-}
-
-const SERVER_SNAPSHOT: SandingCmsState = getDefaultCmsState();
-let cachedRaw: string | null = null;
-let cachedSnapshot: SandingCmsState = SERVER_SNAPSHOT;
-
-function getClientSnapshot(): SandingCmsState {
-  if (typeof window === "undefined") return SERVER_SNAPSHOT;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === cachedRaw) return cachedSnapshot;
-    cachedRaw = raw;
-    cachedSnapshot = readCmsState();
-    return cachedSnapshot;
-  } catch {
-    return SERVER_SNAPSHOT;
-  }
-}
-
-function subscribeCms(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const listener = () => {
-    cachedRaw = null;
-    onStoreChange();
-  };
-  window.addEventListener(STORE_EVENT, listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    window.removeEventListener(STORE_EVENT, listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-export function useSandingCms(): SandingCmsState {
-  return useSyncExternalStore(subscribeCms, getClientSnapshot, () => SERVER_SNAPSHOT);
 }

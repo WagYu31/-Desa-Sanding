@@ -1,28 +1,28 @@
 # Website Resmi Pemerintah Desa Sanding
 
-Portal profil desa, layanan mandiri 9 jenis surat, transparansi APBDes 2026, dan etalase potensi budidaya ikan lele BUMDes Sukses Bersama untuk **Desa Sanding, Kecamatan Petir, Kabupaten Serang, Banten** (`desasanding.my.id`).
+Portal profil desa, layanan mandiri 9 jenis surat, transparansi APBDes 2026, etalase budidaya ikan lele BUMDes Sukses Bersama, dan Portal Administrator berbasis **Neon Postgres** untuk **Desa Sanding, Kecamatan Petir, Kabupaten Serang, Banten** (`desasanding.my.id`).
 
 ## Stack Utama
 - **Next.js 16** (App Router) + **React 19** + **TypeScript** + **Tailwind CSS v4**
-- **Three.js** (`ThreeDepthHero`) untuk hero panorama 3D interaktif berbasis depth & partikel
-- **Motion** (`motion/react`) untuk *Masking Text Animation*, *Image Parallax*, *3D Depth Spotlight*, *Magnetic Button*, dan *Page Transition*
-- **Native CSS View Transitions & Scroll-Driven Animations** (dengan *fallback* Motion)
-- **@phosphor-icons/react**
+- **Neon Postgres** (`@neondatabase/serverless`) dengan prefix tabel terisolasi (`sanding_cms_settings`, `sanding_news`, `sanding_surat_logs`) yang otomatis terbuat saat pertama kali diakses
+- **Auth Admin Server-Side** berbasis *HttpOnly signed cookie* (`ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`)
+- **Three.js** + **Motion** (`motion/react`) + **@phosphor-icons/react**
+
+## Setup Neon Postgres & Vercel
+1. Di dashboard Neon Anda, klik tombol **Connect** dan salin *Connection string* (`postgresql://...`).
+2. Untuk lokal, salin `.env.example` menjadi `.env.local` lalu isi:
+   ```env
+   DATABASE_URL="postgresql://..."
+   ADMIN_USERNAME="hermawati"
+   ADMIN_PASSWORD="sandi-kuat-operator"
+   ADMIN_SESSION_SECRET="string-acak-minimal-32-karakter"
+   ```
+3. Untuk deploy di **Vercel**, masukkan 4 variabel yang sama ke **Project Settings -> Environment Variables**, lalu *redeploy*.
+4. Tabel `sanding_*` dan seluruh data awal Desa Sanding akan **otomatis dibuat & di-seed** saat web pertama kali dibuka—aman walau berada di project Neon yang sama dengan proyek lain.
 
 ## Menjalankan Secara Lokal
-Pastikan menggunakan Node.js v22+:
-
 ```bash
 npm install
 npm run dev
 ```
-
-Buka `http://localhost:3000`.
-
-## Penggantian Aset Foto Asli Desa
-Saat operator desa (**Hermawati**, WA `0838-9853-8666`) mengirim foto HD asli, cukup ganti file di `public/images/` dengan nama yang sama:
-- `public/images/hero-sanding.jpg` — Panorama 16:9 desa / sawah & kolam
-- `public/images/balai-sanding.jpg` — Foto Kantor Balai Desa Sanding
-- `public/images/potensi-lele.jpg` — Foto kolam budidaya lele BUMDes Sukses Bersama
-- `public/images/pertanian-sanding.jpg` — Foto persawahan / kegiatan warga
-- `public/images/baliho-apbdes-2026.jpg` — File baliho APBDes 2026 HD (opsional untuk ditampilkan di `/apbdes`)
+Buka `http://localhost:3000` dan admin di `http://localhost:3000/admin`.
