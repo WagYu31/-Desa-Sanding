@@ -38,7 +38,6 @@ import {
   LICENSE_SUPPORT_WA_DISPLAY,
   type LicenseStatus,
 } from "@/lib/license";
-import { LicenseLockScreen } from "@/components/license-gate";
 import { NewsroomPanel } from "./newsroom-panel";
 import { SotkPanel } from "./sotk-panel";
 
@@ -62,7 +61,6 @@ export function AdminPortalClient() {
   const [license, setLicense] = useState<LicenseStatus>(() =>
     getLicenseStatus(Date.now(), DEFAULT_LICENSE_EXPIRES_AT, false)
   );
-  const [previewLock, setPreviewLock] = useState(false);
 
   // Local drafts for APBDes, Profile, Potensi
   const [apbDraft, setApbDraft] = useState<{
@@ -409,13 +407,6 @@ export function AdminPortalClient() {
 
   return (
     <div className="min-h-screen bg-[#f6f8f7] pt-24 pb-20">
-      {previewLock && (
-        <LicenseLockScreen
-          expiresAtFormatted={license.expiresAtFormatted}
-          previewMode
-          onClosePreview={() => setPreviewLock(false)}
-        />
-      )}
       {toast && (
         <div
           role="status"
@@ -459,14 +450,6 @@ export function AdminPortalClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setPreviewLock(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/12 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors"
-            >
-              <LockSimple size={14} weight="fill" />
-              <span>Pratinjau Gembok</span>
-            </button>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
