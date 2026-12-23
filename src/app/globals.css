@@ -194,3 +194,18 @@ body {
     -webkit-backdrop-filter: none;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  header,
+  footer,
+  nav {
+    display: none !important;
+  }
+}

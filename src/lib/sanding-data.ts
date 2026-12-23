@@ -101,6 +101,7 @@ export const VILLAGE_PROFILE = {
     name: "H. Rosid",
     title: "Kepala Desa Sanding",
     period: "2021 - 2029",
+    photo: "/images/sotk/kades-rosid-sambutan.jpg",
     quote:
       "Hadirnya Undang-Undang Nomor 6 Tahun 2014 tentang Desa memberikan daulat penuh bagi desa untuk mengatur rumah tangga desa, mengelola anggaran secara transparan, serta melaksanakan pembangunan dari perencanaan hingga pelestarian.",
     greeting: [
@@ -174,6 +175,7 @@ export const OFFICIALS_SOTK: OfficialItem[] = [
     name: "H. Rosid",
     phone: "085196108403",
     tier: "pimpinan",
+    photo: "/images/sotk/kades-rosid-avatar.jpg",
     period: "2021 - 2029",
     workArea: "Pemerintah Desa Sanding",
     duties:
@@ -200,6 +202,7 @@ export const OFFICIALS_SOTK: OfficialItem[] = [
     name: "Muhamad Daud",
     phone: "081210016388",
     tier: "sekretariat",
+    photo: "/images/sotk/sekdes-muhamad-daud.jpg",
     workArea: "Sekretariat Desa",
     duties:
       "Membantu Kepala Desa di bidang administrasi pemerintahan, koordinasi perangkat desa, dan pengawasan tertib arsip kantor desa.",
@@ -260,6 +263,7 @@ export const OFFICIALS_SOTK: OfficialItem[] = [
     name: "Suherman",
     phone: "081990613565",
     tier: "kasi",
+    photo: "/images/sotk/kasi-kesra-suherman.jpg",
     workArea: "Seksi Kesejahteraan Rakyat",
     duties:
       "Melaksanakan program pembangunan sarana desa, pemberdayaan ekonomi masyarakat, kesehatan Posyandu, pendidikan, dan keagamaan.",

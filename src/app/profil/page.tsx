@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import React from "react";
+import Image from "next/image";
 import { CheckCircle, MapPin } from "@phosphor-icons/react/dist/ssr";
 import {
   DepthSpotlightCard,
@@ -36,12 +37,30 @@ export default function ProfilPage() {
           {/* Sambutan Kepala Desa & Sejarah 1982 */}
           <div className="mt-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
             <div className="lg:col-span-5 space-y-5">
-              <ParallaxImage
-                src="/images/balai-sanding.jpg"
-                alt="Balai Desa Sanding Kecamatan Petir Kabupaten Serang"
-                aspectClass="aspect-[16/11]"
-                offset={28}
-              />
+              {/* Foto Resmi Kepala Desa H. Rosid */}
+              <div className="p-1.5 rounded-[2rem] bg-[#061826]/[0.05] ring-1 ring-[#061826]/10 shadow-[0_24px_60px_-34px_rgba(6,24,38,0.28)]">
+                <div className="overflow-hidden rounded-[calc(2rem-0.375rem)] bg-white">
+                  <div className="relative aspect-[4/4.4] w-full bg-gradient-to-b from-[#f8faf9] via-white to-[#eef4f1] flex items-end justify-center pt-4">
+                    <Image
+                      src={leader.photo}
+                      alt={`${leader.title} ${leader.name}`}
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 42vw"
+                      className="object-contain object-bottom"
+                    />
+                  </div>
+                  <div className="bg-[#061826] px-6 py-4 text-white flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-amber-300">{leader.title}</p>
+                      <p className="text-lg font-bold tracking-tight">{leader.name}</p>
+                    </div>
+                    <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-200">
+                      {leader.period}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               <div className="rounded-3xl bg-white border border-[#061826]/10 p-6 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
                   <MapPin size={15} weight="fill" aria-hidden="true" />
@@ -62,6 +81,12 @@ export default function ProfilPage() {
                   <p key={paragraph.slice(0, 24)}>{paragraph}</p>
                 ))}
               </div>
+              <ParallaxImage
+                src="/images/balai-sanding.jpg"
+                alt="Balai Desa Sanding Kecamatan Petir Kabupaten Serang"
+                aspectClass="aspect-[16/9]"
+                offset={22}
+              />
             </div>
           </div>
         </div>

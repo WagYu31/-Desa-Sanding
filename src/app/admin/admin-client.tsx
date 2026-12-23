@@ -14,6 +14,7 @@ import {
   Fish,
   LockSimple,
   Newspaper,
+  Printer,
   SignOut,
   Trash,
   UploadSimple,
@@ -40,6 +41,7 @@ import {
 } from "@/lib/license";
 import { NewsroomPanel } from "./newsroom-panel";
 import { SotkPanel } from "./sotk-panel";
+import { SuratPrintModal } from "./surat-print-modal";
 
 type AdminTab = "surat" | "berita" | "sotk" | "apbdes" | "profil";
 
@@ -58,6 +60,10 @@ export function AdminPortalClient() {
 
   const [tab, setTab] = useState<AdminTab>("berita");
   const [toast, setToast] = useState("");
+  const [printTarget, setPrintTarget] = useState<{ open: boolean; log: SuratRequestLog | null }>({
+    open: false,
+    log: null,
+  });
   const [license, setLicense] = useState<LicenseStatus>(() =>
     getLicenseStatus(Date.now(), DEFAULT_LICENSE_EXPIRES_AT, false)
   );
@@ -410,14 +416,21 @@ export function AdminPortalClient() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-6 right-6 z-[100] flex items-center gap-2 rounded-full bg-[#061826] px-5 py-3 text-xs font-semibold text-white shadow-xl ring-1 ring-emerald-400/30"
+          className="fixed bottom-6 right-6 z-[100] flex items-center gap-2 rounded-full bg-[#061826] px-5 py-3 text-xs font-semibold text-white shadow-xl ring-1 ring-emerald-400/30 print:hidden"
         >
           <CheckCircle size={16} weight="fill" className="text-emerald-400" />
           <span>{toast}</span>
         </div>
       )}
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+      {printTarget.open && (
+        <SuratPrintModal
+          log={printTarget.log}
+          onClose={() => setPrintTarget({ open: false, log: null })}
+        />
+      )}
+
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8 print:hidden">
         <div className="rounded-3xl bg-[#061826] p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -595,12 +608,22 @@ export function AdminPortalClient() {
                   Setiap pengajuan dari halaman /layanan otomatis masuk dan tersimpan aman.
                 </p>
               </div>
-              <Link
-                href="/layanan"
-                className="rounded-full border border-[#061826]/15 bg-[#f6f8f7] px-4 py-2 text-xs font-semibold text-[#071928] hover:bg-emerald-50"
-              >
-                Buka Form /layanan
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPrintTarget({ open: true, log: null })}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#061826] px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                >
+                  <Printer size={14} weight="bold" />
+                  <span>Cetak Blanko Resmi (DS-2010)</span>
+                </button>
+                <Link
+                  href="/layanan"
+                  className="rounded-full border border-[#061826]/15 bg-[#f6f8f7] px-4 py-2 text-xs font-semibold text-[#071928] hover:bg-emerald-50"
+                >
+                  Buka Form /layanan
+                </Link>
+              </div>
             </div>
 
             {cms.suratLogs.length === 0 ? (
@@ -645,6 +668,14 @@ export function AdminPortalClient() {
                         <option value="Diproses">Diproses</option>
                         <option value="Selesai">Selesai</option>
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => setPrintTarget({ open: true, log })}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#061826] px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      >
+                        <Printer size={14} weight="bold" />
+                        <span>Cetak Surat</span>
+                      </button>
                       <a
                         href={toWhatsAppUrl(
                           log.phone,
