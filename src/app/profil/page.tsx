@@ -39,17 +39,17 @@ export default function ProfilPage() {
             <div className="lg:col-span-5 space-y-5">
               {/* Foto Resmi Kepala Desa H. Rosid */}
               <div className="p-1.5 rounded-[2rem] bg-[#061826]/[0.05] ring-1 ring-[#061826]/10 shadow-[0_24px_60px_-34px_rgba(6,24,38,0.28)]">
-                <div className="overflow-hidden rounded-[calc(2rem-0.375rem)] bg-white">
-                  <div className="relative aspect-[4/4.4] w-full bg-gradient-to-b from-[#f8faf9] via-white to-[#eef4f1] flex items-end justify-center pt-4">
+                <div className="overflow-hidden rounded-[calc(2rem-0.375rem)] bg-[#061826]">
+                  <div className="relative aspect-[3/4] w-full bg-[#061826]">
                     <Image
                       src={leader.photo}
                       alt={`${leader.title} ${leader.name}`}
                       fill
                       sizes="(max-width: 1024px) 100vw, 42vw"
-                      className="object-contain object-bottom"
+                      className="object-cover object-top"
                     />
                   </div>
-                  <div className="bg-[#061826] px-6 py-4 text-white flex items-center justify-between gap-3">
+                  <div className="bg-[#061826] border-t border-white/10 px-6 py-4 text-white flex items-center justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-amber-300">{leader.title}</p>
                       <p className="text-lg font-bold tracking-tight">{leader.name}</p>

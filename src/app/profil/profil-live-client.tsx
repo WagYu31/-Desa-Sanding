@@ -107,7 +107,7 @@ function OfficialCard({
             <img
               src={person.photo}
               alt={`${person.role} ${person.name}`}
-              className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-1 ring-white/20"
+              className="h-16 w-16 shrink-0 rounded-2xl object-cover object-top ring-1 ring-white/20"
             />
           ) : (
             <div
@@ -429,7 +429,7 @@ export function SotkGridLive() {
                   <img
                     src={selected.photo}
                     alt={selected.name}
-                    className="h-20 w-20 shrink-0 rounded-2xl object-cover ring-2 ring-emerald-400/40"
+                    className="h-20 w-20 shrink-0 rounded-2xl object-cover object-top ring-2 ring-emerald-400/40"
                   />
                 ) : (
                   <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 border border-emerald-300/30 font-bold text-2xl text-amber-200">
