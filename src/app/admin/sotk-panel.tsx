@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -162,8 +162,9 @@ export function SotkPanel({
   // Composer Modal State
   const [composerOpen, setComposerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const [dragActive, setDragActive] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [role, setRole] = useState("");
@@ -235,6 +236,7 @@ export function SotkPanel({
     setShowPhonePublic(true);
     setPhoto(undefined);
     setPhotoUrlInput("");
+    setPhotoError("");
     setComposerOpen(true);
   }
 
@@ -253,18 +255,28 @@ export function SotkPanel({
     setShowPhonePublic(person.showPhonePublic !== false);
     setPhoto(person.photo);
     setPhotoUrlInput(person.photo?.startsWith("http") ? person.photo : "");
+    setPhotoError("");
     setComposerOpen(true);
   }
 
   async function processPortraitFile(file: File) {
+    setPhotoError("");
+    setUploadingPhoto(true);
     try {
-      const dataUrl = await compressImageToDataUrl(file, 720);
+      const dataUrl = await compressImageToDataUrl(file, 520);
       setPhoto(dataUrl);
       setPhotoUrlInput("");
       const kb = estimateKb(dataUrl);
       notify(`Foto potret siap disimpan (${kb ? `${kb} KB` : "HD terkompresi"}).`);
     } catch {
-      notify("Gagal memproses foto. Gunakan format JPG, PNG, atau WebP.");
+      const isHeic = /\.heic$|\.heif$/i.test(file.name);
+      const msg = isHeic
+        ? "Format foto HEIC/HEIF tidak didukung browser ini. Ubah ke JPG atau PNG terlebih dahulu."
+        : "Gagal memproses foto. Pastikan file berupa JPG, PNG, atau WebP.";
+      setPhotoError(msg);
+      notify(msg);
+    } finally {
+      setUploadingPhoto(false);
     }
   }
 
@@ -1154,7 +1166,19 @@ export function SotkPanel({
                     )}
                   </div>
 
-                  <div
+                  <input
+                    id="sotk-portrait-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = "";
+                      if (f) processPortraitFile(f);
+                    }}
+                  />
+                  <label
+                    htmlFor="sotk-portrait-file"
                     onDragOver={(e) => {
                       e.preventDefault();
                       setDragActive(true);
@@ -1166,32 +1190,57 @@ export function SotkPanel({
                       const f = e.dataTransfer.files?.[0];
                       if (f) processPortraitFile(f);
                     }}
-                    onClick={() => fileInputRef.current?.click()}
                     className={cn(
-                      "cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-colors",
+                      "block cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-colors",
                       dragActive
                         ? "border-emerald-600 bg-emerald-50"
                         : "border-[#061826]/18 bg-[#f6f8f7] hover:border-emerald-700/50 hover:bg-emerald-50/40"
                     )}
                   >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) processPortraitFile(f);
-                      }}
-                    />
-                    <CloudArrowUp size={26} weight="light" className="mx-auto text-emerald-700" />
-                    <p className="mt-1.5 text-xs font-bold text-[#071928]">
-                      Klik untuk pilih foto potret atau seret ke sini
+                    {photo ? (
+                      <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={photo}
+                          alt="Foto potret terpilih"
+                          className="h-16 w-16 rounded-2xl object-cover ring-2 ring-emerald-600/30"
+                        />
+                        <div className="text-center sm:text-left">
+                          <p className="text-xs font-bold text-emerald-900">
+                            {uploadingPhoto ? "Memproses foto..." : "Foto siap disimpan! Klik di sini untuk ganti foto"}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Jangan lupa klik tombol &quot;Simpan Perubahan&quot; di kanan bawah
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <CloudArrowUp size={26} weight="light" className="mx-auto text-emerald-700" />
+                        <p className="mt-1.5 text-xs font-bold text-[#071928]">
+                          {uploadingPhoto
+                            ? "Sedang memproses & mengompresi foto..."
+                            : "Klik untuk pilih foto potret atau seret ke sini"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          JPG / PNG / WebP, dikompresi otomatis agar cepat dimuat
+                        </p>
+                        <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#061826] px-4 py-1.5 text-[11px] font-semibold text-white">
+                          <Camera size={13} weight="bold" />
+                          <span>Pilih Foto dari Perangkat</span>
+                        </span>
+                      </>
+                    )}
+                  </label>
+
+                  {photoError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                    >
+                      {photoError}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      JPG / PNG / WebP, dikompresi otomatis ke 720px agar cepat dimuat
-                    </p>
-                  </div>
+                  )}
 
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input

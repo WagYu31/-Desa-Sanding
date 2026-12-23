@@ -324,15 +324,24 @@ export async function mutateAdminCms(
 /**
  * Client-side image resize & JPEG compression so payloads stay crisp and fast.
  */
-export function compressImageToDataUrl(file: File, maxWidth = 1100): Promise<string> {
+export function compressImageToDataUrl(
+  file: File,
+  maxSide = 1200,
+  maxBytes = 1_100_000
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
-    reader.onload = () => {
-      const img = new window.Image();
-      img.onerror = () => reject(new Error("File bukan gambar yang valid."));
-      img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+    const objectUrl = URL.createObjectURL(file);
+    const img = new window.Image();
+    const cleanup = () => URL.revokeObjectURL(objectUrl);
+
+    img.onerror = () => {
+      cleanup();
+      reject(new Error("File bukan gambar yang valid."));
+    };
+    img.onload = () => {
+      try {
+        const largestSide = Math.max(img.width, img.height);
+        const scale = largestSide > maxSide ? maxSide / largestSide : 1;
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
         const canvas = document.createElement("canvas");
@@ -340,14 +349,28 @@ export function compressImageToDataUrl(file: File, maxWidth = 1100): Promise<str
         canvas.height = h;
         const ctx = canvas.getContext("2d");
         if (!ctx) {
+          cleanup();
           reject(new Error("Canvas tidak tersedia."));
           return;
         }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.src = String(reader.result);
+
+        let quality = 0.84;
+        let dataUrl = canvas.toDataURL("image/jpeg", quality);
+        while (dataUrl.length * 0.75 > maxBytes && quality > 0.48) {
+          quality -= 0.1;
+          dataUrl = canvas.toDataURL("image/jpeg", quality);
+        }
+
+        cleanup();
+        resolve(dataUrl);
+      } catch {
+        cleanup();
+        reject(new Error("Gagal mengompresi gambar."));
+      }
     };
-    reader.readAsDataURL(file);
+    img.src = objectUrl;
   });
 }

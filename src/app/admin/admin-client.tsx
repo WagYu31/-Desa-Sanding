@@ -60,6 +60,10 @@ export function AdminPortalClient() {
     penerimaanPembiayaan: number;
     pengeluaranPembiayaan: number;
   } | null>(null);
+  const [balihoUploading, setBalihoUploading] = useState(false);
+  const [balihoError, setBalihoError] = useState("");
+  const [balihoDrag, setBalihoDrag] = useState(false);
+  const [balihoUrlInput, setBalihoUrlInput] = useState("");
   const [profDraft, setProfDraft] = useState<typeof cms.profile | null>(null);
   const [potDraft, setPotDraft] = useState<typeof cms.potensi | null>(null);
 
@@ -154,27 +158,66 @@ export function AdminPortalClient() {
   }
 
   // --- APBDES HANDLERS ---
-  async function handleBalihoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function processBalihoFile(file: File) {
+    setBalihoError("");
+    setBalihoUploading(true);
     try {
-      const dataUrl = await compressImageToDataUrl(file, 1400);
+      const dataUrl = await compressImageToDataUrl(file, 1600, 1_100_000);
       const nextApb = { ...cms.apbdes, balihoImage: dataUrl };
       const res = await mutateAdminCms({ action: "save_apbdes", apbdes: nextApb }, (prev) => ({
         ...prev,
         apbdes: nextApb,
       }));
-      notify(
-        res.ok
-          ? "Baliho APBDes berhasil ditayangkan di /apbdes."
-          : res.error || "Gagal mengunggah baliho."
-      );
+      if (res.ok) {
+        const kb = Math.round(((dataUrl.split(",")[1] || "").length * 0.75) / 1024);
+        notify(`Baliho APBDes (${kb} KB) berhasil ditayangkan di /apbdes.`);
+      } else {
+        const msg = res.error || "Gagal menyimpan baliho ke Neon.";
+        setBalihoError(msg);
+        notify(msg);
+      }
     } catch {
-      notify("Gagal membaca gambar baliho.");
+      const isHeic = /\.heic$|\.heif$/i.test(file.name);
+      const isPdf = /\.pdf$/i.test(file.name);
+      const msg = isPdf
+        ? "Format PDF belum didukung untuk baliho. Export/simpan baliho ke JPG atau PNG terlebih dahulu."
+        : isHeic
+        ? "Format HEIC/HEIF belum didukung browser ini. Ubah ke JPG atau PNG terlebih dahulu."
+        : "Gagal membaca gambar baliho. Pastikan file berformat JPG, PNG, atau WebP.";
+      setBalihoError(msg);
+      notify(msg);
+    } finally {
+      setBalihoUploading(false);
+    }
+  }
+
+  async function handleSaveBalihoUrl() {
+    const url = balihoUrlInput.trim();
+    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+      setBalihoError("Masukkan URL gambar yang diawali https://");
+      return;
+    }
+    setBalihoError("");
+    setBalihoUploading(true);
+    try {
+      const nextApb = { ...cms.apbdes, balihoImage: url };
+      const res = await mutateAdminCms({ action: "save_apbdes", apbdes: nextApb }, (prev) => ({
+        ...prev,
+        apbdes: nextApb,
+      }));
+      if (res.ok) {
+        setBalihoUrlInput("");
+        notify("URL Baliho APBDes berhasil ditayangkan di /apbdes.");
+      } else {
+        setBalihoError(res.error || "Gagal menyimpan URL baliho.");
+      }
+    } finally {
+      setBalihoUploading(false);
     }
   }
 
   async function handleRemoveBaliho() {
+    if (!window.confirm("Hapus gambar baliho APBDes dari halaman publik?")) return;
     const nextApb = { ...cms.apbdes, balihoImage: undefined };
     const res = await mutateAdminCms({ action: "save_apbdes", apbdes: nextApb }, (prev) => ({
       ...prev,
@@ -349,7 +392,7 @@ export function AdminPortalClient() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-[#061826] px-5 py-3 text-xs font-semibold text-white shadow-xl ring-1 ring-emerald-400/30"
+          className="fixed bottom-6 right-6 z-[100] flex items-center gap-2 rounded-full bg-[#061826] px-5 py-3 text-xs font-semibold text-white shadow-xl ring-1 ring-emerald-400/30"
         >
           <CheckCircle size={16} weight="fill" className="text-emerald-400" />
           <span>{toast}</span>
@@ -702,41 +745,124 @@ export function AdminPortalClient() {
             </form>
 
             <div className="lg:col-span-6 rounded-3xl bg-white border border-[#061826]/10 p-6 sm:p-7 space-y-4">
-              <div className="flex items-center gap-2 text-[#071928]">
-                <UploadSimple size={20} weight="light" />
-                <h2 className="text-base font-bold">Upload Gambar Baliho APBDes HD</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[#071928]">
+                  <UploadSimple size={20} weight="bold" className="text-emerald-700" />
+                  <h2 className="text-base font-bold">Upload Gambar Baliho APBDes HD</h2>
+                </div>
+                <Link
+                  href="/apbdes"
+                  target="_blank"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:underline"
+                >
+                  <span>Buka /apbdes</span>
+                  <ArrowSquareOut size={13} />
+                </Link>
               </div>
               <p className="text-xs text-slate-600">
-                Gambar baliho yang diunggah di sini akan langsung tampil pada halaman publik{" "}
-                <Link href="/apbdes" className="font-semibold text-emerald-800 underline">
-                  /apbdes
-                </Link>
-                .
+                Gambar baliho otomatis dikompresi ke resolusi tajam (maks. 1600px) dan langsung
+                tayang di halaman publik <strong>/apbdes</strong>.
               </p>
+
               <input
+                id="apb-baliho-file"
                 type="file"
-                accept="image/*"
-                onChange={handleBalihoUpload}
-                className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2.5 text-xs text-slate-700"
+                accept="image/jpeg,image/png,image/webp,image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.currentTarget.value = "";
+                  if (f) processBalihoFile(f);
+                }}
               />
+              <label
+                htmlFor="apb-baliho-file"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setBalihoDrag(true);
+                }}
+                onDragLeave={() => setBalihoDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setBalihoDrag(false);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) processBalihoFile(f);
+                }}
+                className={cn(
+                  "block cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
+                  balihoDrag
+                    ? "border-emerald-600 bg-emerald-50"
+                    : "border-[#061826]/18 bg-[#f6f8f7] hover:border-emerald-700/50 hover:bg-emerald-50/40"
+                )}
+              >
+                <UploadSimple size={28} weight="light" className="mx-auto text-emerald-700" />
+                <p className="mt-2 text-xs font-bold text-[#071928]">
+                  {balihoUploading
+                    ? "Mengompresi & menyimpan baliho ke Neon..."
+                    : cms.apbdes.balihoImage
+                    ? "Klik atau seret gambar baru untuk mengganti Baliho APBDes"
+                    : "Klik untuk pilih gambar Baliho APBDes atau seret ke sini"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Format JPG, PNG, atau WebP (bukan PDF/HEIC)
+                </p>
+                <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#061826] px-4 py-1.5 text-[11px] font-semibold text-white">
+                  <UploadSimple size={13} weight="bold" />
+                  <span>{cms.apbdes.balihoImage ? "Ganti Gambar Baliho" : "Pilih Gambar Baliho"}</span>
+                </span>
+              </label>
+
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={balihoUrlInput}
+                  onChange={(e) => setBalihoUrlInput(e.target.value)}
+                  placeholder="Atau tempel URL gambar baliho https://..."
+                  className="flex-1 rounded-xl border border-[#061826]/18 bg-[#f6f8f7] px-3 py-2 text-xs text-[#071928] focus:border-emerald-700 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={balihoUploading || !balihoUrlInput.trim()}
+                  onClick={handleSaveBalihoUrl}
+                  className="rounded-xl bg-[#061826] px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 shrink-0"
+                >
+                  Pakai URL
+                </button>
+              </div>
+
+              {balihoError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                >
+                  {balihoError}
+                </p>
+              )}
+
               {cms.apbdes.balihoImage ? (
-                <div className="space-y-3">
+                <div className="space-y-3 pt-2 border-t border-[#061826]/10">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={cms.apbdes.balihoImage}
                     alt="Preview Baliho APBDes Desa Sanding"
                     className="w-full max-h-72 object-contain rounded-2xl border border-[#061826]/10 bg-[#f6f8f7]"
                   />
-                  <button
-                    type="button"
-                    onClick={handleRemoveBaliho}
-                    className="text-xs font-semibold text-red-700 hover:underline"
-                  >
-                    Hapus Gambar Baliho
-                  </button>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-emerald-800 flex items-center gap-1">
+                      <CheckCircle size={14} weight="fill" />
+                      <span>Aktif tayang di /apbdes</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRemoveBaliho}
+                      className="font-semibold text-red-700 hover:underline"
+                    >
+                      Hapus Gambar Baliho
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-[#061826]/20 bg-[#f6f8f7] p-8 text-center text-xs text-slate-500">
+                <div className="rounded-2xl border border-dashed border-[#061826]/15 bg-[#f6f8f7] p-5 text-center text-xs text-slate-500">
                   Belum ada gambar baliho yang diunggah.
                 </div>
               )}

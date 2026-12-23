@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowSquareOut,
@@ -148,8 +148,9 @@ export function NewsroomPanel({
   }, [composerOpen]);
   const [previewMode, setPreviewMode] = useState<"card" | "article">("card");
   const [saving, setSaving] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState("");
   const [dragActive, setDragActive] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -219,6 +220,7 @@ export function NewsroomPanel({
     setStatus("published");
     setFeatured(false);
     setPreviewMode("card");
+    setCoverError("");
     setComposerOpen(true);
   }
 
@@ -238,10 +240,13 @@ export function NewsroomPanel({
     setStatus(article.status === "draft" ? "draft" : "published");
     setFeatured(Boolean(article.featured));
     setPreviewMode("card");
+    setCoverError("");
     setComposerOpen(true);
   }
 
   async function processCoverFile(file: File) {
+    setCoverError("");
+    setUploadingCover(true);
     try {
       const dataUrl = await compressImageToDataUrl(file, 1200);
       setImage(dataUrl);
@@ -249,7 +254,14 @@ export function NewsroomPanel({
       const kb = estimateKbFromDataUrl(dataUrl);
       notify(`Foto cover siap disimpan (${kb ? `${kb} KB` : "HD terkompresi"}).`);
     } catch {
-      notify("Gagal memproses gambar. Gunakan file JPG, PNG, atau WebP.");
+      const isHeic = /\.heic$|\.heif$/i.test(file.name);
+      const msg = isHeic
+        ? "Format HEIC/HEIF belum didukung browser ini. Ubah ke JPG atau PNG terlebih dahulu."
+        : "Gagal memproses gambar. Gunakan file JPG, PNG, atau WebP.";
+      setCoverError(msg);
+      notify(msg);
+    } finally {
+      setUploadingCover(false);
     }
   }
 
@@ -930,7 +942,19 @@ export function NewsroomPanel({
                     )}
                   </div>
 
-                  <div
+                  <input
+                    id="news-cover-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = "";
+                      if (f) processCoverFile(f);
+                    }}
+                  />
+                  <label
+                    htmlFor="news-cover-file"
                     onDragOver={(e) => {
                       e.preventDefault();
                       setDragActive(true);
@@ -942,32 +966,36 @@ export function NewsroomPanel({
                       const f = e.dataTransfer.files?.[0];
                       if (f) processCoverFile(f);
                     }}
-                    onClick={() => fileInputRef.current?.click()}
                     className={cn(
-                      "cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-colors",
+                      "block cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-colors",
                       dragActive
                         ? "border-emerald-600 bg-emerald-50"
                         : "border-[#061826]/18 bg-[#f6f8f7] hover:border-emerald-700/50 hover:bg-emerald-50/40"
                     )}
                   >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) processCoverFile(f);
-                      }}
-                    />
                     <CloudArrowUp size={28} weight="light" className="mx-auto text-emerald-700" />
                     <p className="mt-2 text-xs font-bold text-[#071928]">
-                      Klik untuk pilih foto atau seret gambar ke sini
+                      {uploadingCover
+                        ? "Sedang memproses & mengompresi foto..."
+                        : "Klik untuk pilih foto atau seret gambar ke sini"}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
                       JPG / PNG / WebP, otomatis diperkecil ke HD 1200px (~200 KB) agar Neon irit &amp; ngebut
                     </p>
-                  </div>
+                    <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#061826] px-4 py-1.5 text-[11px] font-semibold text-white">
+                      <ImageIcon size={13} weight="bold" />
+                      <span>Pilih Foto dari Perangkat</span>
+                    </span>
+                  </label>
+
+                  {coverError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                    >
+                      {coverError}
+                    </p>
+                  )}
 
                   {/* Quick Gallery Presets */}
                   <div className="space-y-1.5">
