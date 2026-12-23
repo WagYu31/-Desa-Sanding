@@ -32,6 +32,9 @@ export interface NewsArticle {
   image: string;
   excerpt: string;
   content: string[];
+  status?: "published" | "draft";
+  featured?: boolean;
+  youtubeUrl?: string;
 }
 
 export interface HarmonisPillar {

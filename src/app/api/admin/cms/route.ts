@@ -5,6 +5,7 @@ import {
   deleteSuratNeon,
   isNeonConfigured,
   loadCmsStateFromNeon,
+  patchNewsFlagsNeon,
   resetAllNeonData,
   saveSettingNeon,
   updateSuratStatusNeon,
@@ -41,6 +42,8 @@ export async function POST(req: Request) {
       potensi?: ManagedPotensi;
       id?: string;
       status?: SuratRequestLog["status"];
+      newsStatus?: "published" | "draft";
+      featured?: boolean;
     };
 
     switch (body.action) {
@@ -49,6 +52,13 @@ export async function POST(req: Request) {
           return NextResponse.json({ error: "Data berita tidak lengkap." }, { status: 400 });
         }
         await upsertNewsNeon(body.article, Boolean(body.isNew));
+        break;
+      case "patch_news_flags":
+        if (!body.slug) return NextResponse.json({ error: "Slug kosong." }, { status: 400 });
+        await patchNewsFlagsNeon(body.slug, {
+          status: body.newsStatus,
+          featured: body.featured,
+        });
         break;
       case "delete_news":
         if (!body.slug) return NextResponse.json({ error: "Slug kosong." }, { status: 400 });

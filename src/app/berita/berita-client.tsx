@@ -4,14 +4,24 @@ import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Eye, MagnifyingGlass, X } from "@phosphor-icons/react";
+import {
+  Check,
+  Eye,
+  LinkSimple,
+  MagnifyingGlass,
+  PlayCircle,
+  Star,
+  WhatsappLogo,
+  X,
+} from "@phosphor-icons/react";
 import { DepthSpotlightCard, EASE_CINEMATIC } from "@/components/ui/motion-primitives";
 import {
   incrementNewsViews,
   useSandingCms,
   type ManagedNewsArticle,
 } from "@/lib/sanding-store";
-import { cn } from "@/lib/utils";
+import { VILLAGE_PROFILE } from "@/lib/sanding-data";
+import { cn, extractYouTubeEmbedUrl } from "@/lib/utils";
 
 const CATEGORIES = [
   "Semua",
@@ -30,10 +40,19 @@ export function BeritaListClient() {
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("Semua");
   const [query, setQuery] = useState("");
   const [activeSlug, setActiveSlug] = useState<string | null>(searchParams.get("artikel"));
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+
+  const publishedNews = useMemo(
+    () =>
+      cms.news
+        .filter((item) => item.status !== "draft")
+        .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured))),
+    [cms.news]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return cms.news.filter((item) => {
+    return publishedNews.filter((item) => {
       const catOk = category === "Semua" || item.category === category;
       const qOk =
         !q ||
@@ -41,12 +60,33 @@ export function BeritaListClient() {
         item.excerpt.toLowerCase().includes(q);
       return catOk && qOk;
     });
-  }, [cms.news, category, query]);
+  }, [publishedNews, category, query]);
 
   const activeArticle: ManagedNewsArticle | null = useMemo(
-    () => cms.news.find((a) => a.slug === activeSlug) || null,
-    [cms.news, activeSlug]
+    () => publishedNews.find((a) => a.slug === activeSlug) || null,
+    [publishedNews, activeSlug]
   );
+
+  const activeYoutubeEmbed = activeArticle
+    ? extractYouTubeEmbedUrl(activeArticle.youtubeUrl)
+    : null;
+
+  async function handleCopyArticleLink(slug: string) {
+    const url = `${VILLAGE_PROFILE.siteUrl}/berita?artikel=${slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedSlug(slug);
+      setTimeout(() => setCopiedSlug((prev) => (prev === slug ? null : prev)), 2500);
+    } catch {
+      // Clipboard blocked in non-HTTPS context
+    }
+  }
+
+  function handleShareWhatsApp(article: ManagedNewsArticle) {
+    const url = `${VILLAGE_PROFILE.siteUrl}/berita?artikel=${article.slug}`;
+    const msg = `*${article.title}*\n\n${article.excerpt}\n\nBaca selengkapnya di website resmi Desa Sanding:\n${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+  }
 
   useEffect(() => {
     if (activeSlug) {
@@ -130,7 +170,9 @@ export function BeritaListClient() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {filtered.map((article) => {
-              const isDataUrl = article.image.startsWith("data:");
+              const useNativeImg =
+                article.image.startsWith("data:") || article.image.startsWith("http");
+              const hasVideo = Boolean(extractYouTubeEmbedUrl(article.youtubeUrl));
               return (
                 <button
                   key={article.slug}
@@ -140,7 +182,7 @@ export function BeritaListClient() {
                 >
                   <DepthSpotlightCard tilt={3} className="h-full" innerClassName="overflow-hidden">
                     <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#061826]">
-                      {isDataUrl ? (
+                      {useNativeImg ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={article.image}
@@ -155,6 +197,22 @@ export function BeritaListClient() {
                           sizes="(max-width: 768px) 100vw, 50vw"
                           className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-105"
                         />
+                      )}
+                      {(article.featured || hasVideo) && (
+                        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                          {article.featured && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-[#061826] shadow-sm">
+                              <Star size={12} weight="fill" />
+                              Berita Utama
+                            </span>
+                          )}
+                          {hasVideo && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                              <PlayCircle size={12} weight="fill" />
+                              Video
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
                     <div className="p-6 space-y-2.5">
@@ -202,7 +260,8 @@ export function BeritaListClient() {
               className="max-h-[88dvh] w-full max-w-3xl overflow-y-auto rounded-[2rem] bg-white shadow-2xl"
             >
               <div className="relative aspect-[16/9] w-full bg-[#061826]">
-                {activeArticle.image.startsWith("data:") ? (
+                {activeArticle.image.startsWith("data:") ||
+                activeArticle.image.startsWith("http") ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={activeArticle.image}
@@ -227,7 +286,7 @@ export function BeritaListClient() {
                   <X size={18} weight="bold" />
                 </button>
               </div>
-              <div className="p-6 sm:p-9 space-y-4">
+              <div className="p-6 sm:p-9 space-y-5">
                 <p className="text-xs font-semibold text-emerald-800">
                   {activeArticle.category} · {activeArticle.date} · {activeArticle.author} ·{" "}
                   {activeArticle.views || 1} pembaca
@@ -235,10 +294,53 @@ export function BeritaListClient() {
                 <h2 id="reader-title" className="text-2xl sm:text-3xl font-bold tracking-tight text-[#071928]">
                   {activeArticle.title}
                 </h2>
-                <div className="space-y-4 text-base leading-relaxed text-slate-700 pt-2">
-                  {activeArticle.content.map((para) => (
-                    <p key={para.slice(0, 24)}>{para}</p>
+                {activeYoutubeEmbed && (
+                  <div className="aspect-video w-full overflow-hidden rounded-2xl bg-[#061826] shadow-md">
+                    <iframe
+                      src={activeYoutubeEmbed}
+                      title={`Video ${activeArticle.title}`}
+                      className="h-full w-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                )}
+                <div className="space-y-4 text-base leading-relaxed text-slate-700 pt-1">
+                  {activeArticle.content.map((para, idx) => (
+                    <p key={`${activeArticle.slug}-${idx}`}>{para}</p>
                   ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-[#061826]/10">
+                  <span className="text-xs font-semibold text-slate-500">
+                    Bagikan informasi ini kepada warga:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp(activeArticle)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors"
+                    >
+                      <WhatsappLogo size={15} weight="fill" />
+                      <span>Bagikan ke WhatsApp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyArticleLink(activeArticle.slug)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#061826]/15 bg-[#f6f8f7] px-4 py-2 text-xs font-semibold text-[#071928] hover:bg-emerald-50 transition-colors"
+                    >
+                      {copiedSlug === activeArticle.slug ? (
+                        <>
+                          <Check size={14} weight="bold" className="text-emerald-700" />
+                          <span>Tautan Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <LinkSimple size={14} />
+                          <span>Salin Tautan</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </motion.article>

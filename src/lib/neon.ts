@@ -114,10 +114,17 @@ export async function ensureSandingSchema(): Promise<void> {
           content JSONB NOT NULL,
           views INTEGER NOT NULL DEFAULT 1,
           sort_order INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'published',
+          featured BOOLEAN NOT NULL DEFAULT FALSE,
+          youtube_url TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `;
+      // Safe idempotent migration for already-initialized Neon databases
+      await sql`ALTER TABLE sanding_news ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published'`;
+      await sql`ALTER TABLE sanding_news ADD COLUMN IF NOT EXISTS featured BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE sanding_news ADD COLUMN IF NOT EXISTS youtube_url TEXT`;
       await sql`
         CREATE TABLE IF NOT EXISTS sanding_surat_logs (
           id TEXT PRIMARY KEY,
@@ -232,11 +239,18 @@ export async function loadCmsStateFromNeon(includeSuratLogs: boolean): Promise<S
 
   const [settingsRows, newsRows, suratRows] = await Promise.all([
     sql`SELECT key, value FROM sanding_cms_settings WHERE key IN ('officials', 'apbdes', 'potensi', 'profile')`,
-    sql`
-      SELECT slug, title, category, date, read_time, author, image, excerpt, content, views
-      FROM sanding_news
-      ORDER BY sort_order ASC, created_at DESC
-    `,
+    includeSuratLogs
+      ? sql`
+          SELECT slug, title, category, date, read_time, author, image, excerpt, content, views, status, featured, youtube_url
+          FROM sanding_news
+          ORDER BY featured DESC, sort_order ASC, created_at DESC
+        `
+      : sql`
+          SELECT slug, title, category, date, read_time, author, image, excerpt, content, views, status, featured, youtube_url
+          FROM sanding_news
+          WHERE status = 'published'
+          ORDER BY featured DESC, sort_order ASC, created_at DESC
+        `,
     includeSuratLogs
       ? sql`
           SELECT id, surat_id, surat_code, surat_name, nama, nik, rtrw, phone, details, status, created_at
@@ -263,6 +277,9 @@ export async function loadCmsStateFromNeon(includeSuratLogs: boolean): Promise<S
     excerpt: String(r.excerpt),
     content: Array.isArray(r.content) ? r.content.map(String) : [],
     views: Number(r.views) || 1,
+    status: r.status === "draft" ? "draft" : "published",
+    featured: Boolean(r.featured),
+    youtubeUrl: r.youtube_url ? String(r.youtube_url) : undefined,
   }));
 
   const suratLogs: SuratRequestLog[] = suratRows.map((r) => ({
@@ -319,24 +336,38 @@ export async function insertSuratLogNeon(entry: SuratRequestLog): Promise<void> 
 export async function upsertNewsNeon(article: ManagedNewsArticle, isNew: boolean): Promise<void> {
   await ensureSandingSchema();
   const sql = getSql();
+  const status = article.status === "draft" ? "draft" : "published";
+  const featured = Boolean(article.featured);
+  const youtubeUrl = article.youtubeUrl?.trim() || null;
+
+  if (featured) {
+    await sql`UPDATE sanding_news SET featured = FALSE WHERE slug <> ${article.slug}`;
+  }
+
   if (isNew) {
     const minRow = await sql`SELECT COALESCE(MIN(sort_order), 0) AS min_order FROM sanding_news`;
     const nextOrder = Number(minRow[0]?.min_order ?? 0) - 1;
     await sql`
       INSERT INTO sanding_news (
-        slug, title, category, date, read_time, author, image, excerpt, content, views, sort_order
+        slug, title, category, date, read_time, author, image, excerpt, content, views, sort_order, status, featured, youtube_url
       ) VALUES (
         ${article.slug}, ${article.title}, ${article.category}, ${article.date},
         ${article.readTime}, ${article.author}, ${article.image}, ${article.excerpt},
-        ${JSON.stringify(article.content)}::jsonb, ${article.views || 1}, ${nextOrder}
+        ${JSON.stringify(article.content)}::jsonb, ${article.views || 1}, ${nextOrder},
+        ${status}, ${featured}, ${youtubeUrl}
       )
       ON CONFLICT (slug) DO UPDATE SET
         title = EXCLUDED.title,
         category = EXCLUDED.category,
+        date = EXCLUDED.date,
+        read_time = EXCLUDED.read_time,
         author = EXCLUDED.author,
         image = EXCLUDED.image,
         excerpt = EXCLUDED.excerpt,
         content = EXCLUDED.content,
+        status = EXCLUDED.status,
+        featured = EXCLUDED.featured,
+        youtube_url = EXCLUDED.youtube_url,
         updated_at = NOW()
     `;
   } else {
@@ -345,13 +376,35 @@ export async function upsertNewsNeon(article: ManagedNewsArticle, isNew: boolean
       SET
         title = ${article.title},
         category = ${article.category},
+        date = ${article.date},
+        read_time = ${article.readTime},
         author = ${article.author},
         image = ${article.image},
         excerpt = ${article.excerpt},
         content = ${JSON.stringify(article.content)}::jsonb,
+        status = ${status},
+        featured = ${featured},
+        youtube_url = ${youtubeUrl},
         updated_at = NOW()
       WHERE slug = ${article.slug}
     `;
+  }
+}
+
+export async function patchNewsFlagsNeon(
+  slug: string,
+  patch: { status?: "published" | "draft"; featured?: boolean }
+): Promise<void> {
+  await ensureSandingSchema();
+  const sql = getSql();
+  if (patch.featured === true) {
+    await sql`UPDATE sanding_news SET featured = FALSE WHERE slug <> ${slug}`;
+    await sql`UPDATE sanding_news SET featured = TRUE, updated_at = NOW() WHERE slug = ${slug}`;
+  } else if (patch.featured === false) {
+    await sql`UPDATE sanding_news SET featured = FALSE, updated_at = NOW() WHERE slug = ${slug}`;
+  }
+  if (patch.status) {
+    await sql`UPDATE sanding_news SET status = ${patch.status}, updated_at = NOW() WHERE slug = ${slug}`;
   }
 }
 

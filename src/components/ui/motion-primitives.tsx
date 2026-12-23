@@ -182,7 +182,7 @@ export function ParallaxImage({
             alt={alt}
             fill
             priority={priority}
-            unoptimized={src.startsWith("data:")}
+            unoptimized={src.startsWith("data:") || src.startsWith("http")}
             sizes={sizes}
             className="object-cover"
           />

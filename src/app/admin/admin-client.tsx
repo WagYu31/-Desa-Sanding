@@ -10,7 +10,6 @@ import {
   CheckCircle,
   Database,
   DownloadSimple,
-  Eye,
   FileText,
   Fish,
   LockSimple,
@@ -30,12 +29,12 @@ import {
   mutateAdminCms,
   refreshCmsFromServer,
   useSandingCms,
-  type ManagedNewsArticle,
   type ManagedOfficial,
   type SuratRequestLog,
 } from "@/lib/sanding-store";
-import { VILLAGE_PROFILE, type NewsArticle } from "@/lib/sanding-data";
+import { VILLAGE_PROFILE } from "@/lib/sanding-data";
 import { cn, formatPhoneDisplay, formatRupiah, toWhatsAppUrl } from "@/lib/utils";
+import { NewsroomPanel } from "./newsroom-panel";
 
 type AdminTab = "surat" | "berita" | "sotk" | "apbdes" | "profil";
 
@@ -52,17 +51,8 @@ export function AdminPortalClient() {
   const [loginError, setLoginError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>("surat");
+  const [tab, setTab] = useState<AdminTab>("berita");
   const [toast, setToast] = useState("");
-
-  // News form state
-  const [editingSlug, setEditingSlug] = useState<string | null>(null);
-  const [newsTitle, setNewsTitle] = useState("");
-  const [newsCategory, setNewsCategory] = useState<NewsArticle["category"]>("Pengumuman");
-  const [newsAuthor, setNewsAuthor] = useState("Operator Desa Sanding");
-  const [newsExcerpt, setNewsExcerpt] = useState("");
-  const [newsBody, setNewsBody] = useState("");
-  const [newsImage, setNewsImage] = useState("/images/balai-sanding.jpg");
 
   // SOTK form state
   const [editingOfficialId, setEditingOfficialId] = useState<string | null>(null);
@@ -170,106 +160,6 @@ export function AdminPortalClient() {
       notify("Seluruh data berhasil dikembalikan ke bawaan awal.");
     } else {
       notify(res.error || "Gagal mereset data.");
-    }
-  }
-
-  // --- NEWS HANDLERS ---
-  function resetNewsForm() {
-    setEditingSlug(null);
-    setNewsTitle("");
-    setNewsCategory("Pengumuman");
-    setNewsAuthor("Operator Desa Sanding");
-    setNewsExcerpt("");
-    setNewsBody("");
-    setNewsImage("/images/balai-sanding.jpg");
-  }
-
-  function startEditNews(article: ManagedNewsArticle) {
-    setEditingSlug(article.slug);
-    setNewsTitle(article.title);
-    setNewsCategory(article.category);
-    setNewsAuthor(article.author);
-    setNewsExcerpt(article.excerpt);
-    setNewsBody(article.content.join("\n\n"));
-    setNewsImage(article.image);
-  }
-
-  async function handleNewsImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const dataUrl = await compressImageToDataUrl(file, 1200);
-      setNewsImage(dataUrl);
-      notify("Foto sampul berita siap disimpan.");
-    } catch {
-      notify("Gagal memproses gambar. Pilih file JPG/PNG.");
-    }
-  }
-
-  async function handleSaveNews(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newsTitle.trim() || !newsBody.trim()) {
-      notify("Judul dan isi berita wajib diisi.");
-      return;
-    }
-    const paragraphs = newsBody
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const excerpt = newsExcerpt.trim() || paragraphs[0].slice(0, 155);
-    const isNew = !editingSlug;
-    const slug =
-      editingSlug ||
-      `${newsTitle
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
-    const dateStr = new Intl.DateTimeFormat("id-ID", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    }).format(new Date());
-
-    const existing = cms.news.find((n) => n.slug === editingSlug);
-    const article: ManagedNewsArticle = {
-      slug,
-      title: newsTitle.trim(),
-      category: newsCategory,
-      date: existing?.date || dateStr,
-      readTime: `${Math.max(1, Math.ceil(newsBody.split(/\s+/).length / 180))} menit baca`,
-      author: newsAuthor.trim() || "Operator Desa Sanding",
-      image: newsImage,
-      excerpt,
-      content: paragraphs,
-      views: existing?.views || 1,
-    };
-
-    const res = await mutateAdminCms({ action: "save_news", article, isNew }, (prev) => ({
-      ...prev,
-      news: isNew
-        ? [article, ...prev.news]
-        : prev.news.map((item) => (item.slug === slug ? article : item)),
-    }));
-
-    if (res.ok) {
-      resetNewsForm();
-      notify(isNew ? "Warta baru berhasil dipublikasikan." : "Warta desa diperbarui.");
-    } else {
-      notify(res.error || "Gagal menyimpan berita.");
-    }
-  }
-
-  async function handleDeleteNews(slug: string) {
-    if (!window.confirm("Hapus berita ini dari website?")) return;
-    const res = await mutateAdminCms({ action: "delete_news", slug }, (prev) => ({
-      ...prev,
-      news: prev.news.filter((n) => n.slug !== slug),
-    }));
-    if (res.ok) {
-      if (editingSlug === slug) resetNewsForm();
-      notify("Berita dihapus.");
-    } else {
-      notify(res.error || "Gagal menghapus berita.");
     }
   }
 
@@ -638,9 +528,15 @@ export function AdminPortalClient() {
           <div className="rounded-2xl bg-white border border-[#061826]/10 p-5">
             <p className="text-xs font-medium text-slate-500">Warta &amp; Pembaca</p>
             <p className="mt-1.5 font-mono text-2xl font-bold text-[#071928] tabular-nums">
-              {cms.news.length} <span className="text-sm font-normal text-slate-500">artikel</span>
+              {cms.news.filter((n) => n.status !== "draft").length}{" "}
+              <span className="text-sm font-normal text-slate-500">terbit</span>
             </p>
-            <p className="mt-1 text-[11.5px] text-slate-600">{totalViews} total pembaca</p>
+            <p className="mt-1 text-[11.5px] text-slate-600">
+              {totalViews} pembaca
+              {cms.news.some((n) => n.status === "draft")
+                ? ` · ${cms.news.filter((n) => n.status === "draft").length} draft`
+                : ""}
+            </p>
           </div>
           <div className="rounded-2xl bg-white border border-[#061826]/10 p-5">
             <p className="text-xs font-medium text-slate-500">Aparatur SOTK</p>
@@ -781,166 +677,8 @@ export function AdminPortalClient() {
           </div>
         )}
 
-        {/* TAB 2: KELOLA WARTA & BERITA */}
-        {tab === "berita" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <form
-              onSubmit={handleSaveNews}
-              className="lg:col-span-5 rounded-3xl bg-white border border-[#061826]/10 p-6 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-[#071928]">
-                  {editingSlug ? "Edit Warta Desa" : "Tulis Warta Baru"}
-                </h2>
-                {editingSlug && (
-                  <button
-                    type="button"
-                    onClick={resetNewsForm}
-                    className="text-xs font-semibold text-slate-500 hover:text-[#071928]"
-                  >
-                    Batal Edit
-                  </button>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="n-title" className="block text-xs font-semibold text-[#071928] mb-1">
-                  Judul Berita
-                </label>
-                <input
-                  id="n-title"
-                  type="text"
-                  value={newsTitle}
-                  onChange={(e) => setNewsTitle(e.target.value)}
-                  placeholder="Contoh: Kerja Bakti Saluran Irigasi Dusun II"
-                  className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2 text-sm text-[#071928]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="n-cat" className="block text-xs font-semibold text-[#071928] mb-1">
-                    Kategori
-                  </label>
-                  <select
-                    id="n-cat"
-                    value={newsCategory}
-                    onChange={(e) => setNewsCategory(e.target.value as NewsArticle["category"])}
-                    className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2 text-sm text-[#071928]"
-                  >
-                    <option value="Pengumuman">Pengumuman</option>
-                    <option value="Pembangunan">Pembangunan</option>
-                    <option value="Pemerintahan">Pemerintahan</option>
-                    <option value="Ekonomi Desa">Ekonomi Desa</option>
-                    <option value="Transparansi">Transparansi</option>
-                    <option value="Kebencanaan">Kebencanaan</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="n-author" className="block text-xs font-semibold text-[#071928] mb-1">
-                    Penulis
-                  </label>
-                  <input
-                    id="n-author"
-                    type="text"
-                    value={newsAuthor}
-                    onChange={(e) => setNewsAuthor(e.target.value)}
-                    className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2 text-sm text-[#071928]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="n-photo" className="block text-xs font-semibold text-[#071928] mb-1">
-                  Upload Foto Cover (opsional)
-                </label>
-                <input
-                  id="n-photo"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleNewsImageUpload}
-                  className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2 text-xs text-slate-700"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="n-excerpt" className="block text-xs font-semibold text-[#071928] mb-1">
-                  Ringkasan Singkat
-                </label>
-                <input
-                  id="n-excerpt"
-                  type="text"
-                  value={newsExcerpt}
-                  onChange={(e) => setNewsExcerpt(e.target.value)}
-                  placeholder="Ringkasan 1-2 kalimat untuk kartu berita"
-                  className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2 text-sm text-[#071928]"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="n-body" className="block text-xs font-semibold text-[#071928] mb-1">
-                  Isi Berita (pisahkan paragraf dengan Enter)
-                </label>
-                <textarea
-                  id="n-body"
-                  rows={5}
-                  value={newsBody}
-                  onChange={(e) => setNewsBody(e.target.value)}
-                  placeholder="Tulis isi lengkap berita desa..."
-                  className="w-full rounded-xl border border-[#061826]/20 bg-[#f6f8f7] px-3 py-2 text-sm text-[#071928]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
-              >
-                <Plus size={16} weight="bold" />
-                <span>{editingSlug ? "Simpan Perubahan" : "Publikasikan Berita"}</span>
-              </button>
-            </form>
-
-            <div className="lg:col-span-7 rounded-3xl bg-white border border-[#061826]/10 p-6 space-y-3">
-              <h2 className="text-base font-bold text-[#071928]">Daftar Warta Terpublikasi ({cms.news.length})</h2>
-              {cms.news.map((article) => (
-                <div
-                  key={article.slug}
-                  className="rounded-2xl border border-[#061826]/10 bg-[#f6f8f7] p-4 flex items-center justify-between gap-4"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="font-semibold text-emerald-800">{article.category}</span>
-                      <span className="text-slate-500">· {article.date}</span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 font-mono text-slate-700 border border-[#061826]/10">
-                        <Eye size={12} />
-                        {article.views || 1} kali
-                      </span>
-                    </div>
-                    <p className="text-sm font-bold text-[#071928] truncate">{article.title}</p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => startEditNews(article)}
-                      aria-label="Edit berita"
-                      className="flex h-8 w-8 items-center justify-center rounded-full border border-[#061826]/15 bg-white text-[#071928] hover:bg-emerald-50"
-                    >
-                      <PencilSimple size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteNews(article.slug)}
-                      aria-label="Hapus berita"
-                      className="flex h-8 w-8 items-center justify-center rounded-full border border-red-200 bg-white text-red-700 hover:bg-red-50"
-                    >
-                      <Trash size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* TAB 2: STUDIO REDAKSI WARTA & BERITA */}
+        {tab === "berita" && <NewsroomPanel news={cms.news} notify={notify} />}
 
         {/* TAB 3: APARATUR SOTK */}
         {tab === "sotk" && (

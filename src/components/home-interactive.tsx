@@ -920,7 +920,10 @@ export function LayananInteractiveDock() {
 /* -------------------------------------------------------------------------- */
 export function WartaEditorialSection() {
   const { news } = useSandingCms();
-  const [featured, ...rest] = news.slice(0, 4);
+  const publishedNews = news
+    .filter((item) => item.status !== "draft")
+    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+  const [featured, ...rest] = publishedNews.slice(0, 4);
   if (!featured) return null;
 
   return (
@@ -937,7 +940,7 @@ export function WartaEditorialSection() {
             variant="dark"
             icon={<Newspaper size={16} weight="light" />}
           >
-            Semua Warta ({news.length})
+            Semua Warta ({publishedNews.length})
           </MagneticButton>
         </div>
 
@@ -955,7 +958,12 @@ export function WartaEditorialSection() {
                 sizes="(max-width: 1024px) 100vw, 58vw"
               />
               <div className="mt-5 px-1 space-y-2.5">
-                <div className="flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  {featured.featured && (
+                    <span className="rounded-full bg-amber-400/25 border border-amber-500/35 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                      Berita Utama
+                    </span>
+                  )}
                   <span className="font-semibold text-emerald-800">
                     {featured.category} · {featured.date}
                   </span>
@@ -975,44 +983,48 @@ export function WartaEditorialSection() {
           </ScrollRevealBlock>
 
           <div className="lg:col-span-5 space-y-4">
-            {rest.map((article, idx) => (
-              <ScrollRevealBlock key={article.slug} delay={idx * 0.08}>
-                <Link
-                  href={`/berita?artikel=${article.slug}`}
-                  className="group block rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                >
-                  <DepthSpotlightCard tilt={3} innerClassName="p-4 flex gap-4 items-center">
-                    <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-2xl bg-[#061826]">
-                      {article.image.startsWith("data:") ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={article.image}
-                          alt={article.title}
-                          className="h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-105"
-                        />
-                      ) : (
-                        <Image
-                          src={article.image}
-                          alt={article.title}
-                          fill
-                          sizes="120px"
-                          className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-105"
-                        />
-                      )}
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-[11px] font-semibold text-emerald-800">
-                        {article.category} · {article.date}
-                      </p>
-                      <h3 className="text-sm font-bold leading-snug text-[#071928] group-hover:text-emerald-800 transition-colors line-clamp-2">
-                        {article.title}
-                      </h3>
-                      <p className="text-xs text-slate-500 line-clamp-2">{article.excerpt}</p>
-                    </div>
-                  </DepthSpotlightCard>
-                </Link>
-              </ScrollRevealBlock>
-            ))}
+            {rest.map((article, idx) => {
+              const useNativeImg =
+                article.image.startsWith("data:") || article.image.startsWith("http");
+              return (
+                <ScrollRevealBlock key={article.slug} delay={idx * 0.08}>
+                  <Link
+                    href={`/berita?artikel=${article.slug}`}
+                    className="group block rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                  >
+                    <DepthSpotlightCard tilt={3} innerClassName="p-4 flex gap-4 items-center">
+                      <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-2xl bg-[#061826]">
+                        {useNativeImg ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={article.image}
+                            alt={article.title}
+                            className="h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-105"
+                          />
+                        ) : (
+                          <Image
+                            src={article.image}
+                            alt={article.title}
+                            fill
+                            sizes="120px"
+                            className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-105"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-[11px] font-semibold text-emerald-800">
+                          {article.category} · {article.date}
+                        </p>
+                        <h3 className="text-sm font-bold leading-snug text-[#071928] group-hover:text-emerald-800 transition-colors line-clamp-2">
+                          {article.title}
+                        </h3>
+                        <p className="text-xs text-slate-500 line-clamp-2">{article.excerpt}</p>
+                      </div>
+                    </DepthSpotlightCard>
+                  </Link>
+                </ScrollRevealBlock>
+              );
+            })}
           </div>
         </div>
       </div>

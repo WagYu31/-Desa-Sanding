@@ -29,3 +29,26 @@ export function formatPhoneDisplay(raw: string): string {
   }
   return raw;
 }
+
+export function extractYouTubeEmbedUrl(raw?: string): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const url = new URL(raw.trim());
+    const host = url.hostname.replace(/^www\./, "");
+    let id = "";
+    if (host === "youtu.be") {
+      id = url.pathname.slice(1).split("/")[0];
+    } else if (host === "youtube.com" || host === "m.youtube.com") {
+      if (url.pathname.startsWith("/shorts/") || url.pathname.startsWith("/embed/")) {
+        id = url.pathname.split("/")[2] || "";
+      } else {
+        id = url.searchParams.get("v") || "";
+      }
+    }
+    if (!/^[a-zA-Z0-9_-]{11}$/.test(id)) return null;
+    return `https://www.youtube-nocookie.com/embed/${id}`;
+  } catch {
+    return null;
+  }
+}
+
